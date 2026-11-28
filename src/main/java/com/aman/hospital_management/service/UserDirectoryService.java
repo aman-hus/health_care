@@ -93,6 +93,93 @@ public class UserDirectoryService {
                 result.getTotalElements(), result.getTotalPages());
     }
 
+    @Transactional(readOnly = true)
+    public DoctorAvailabilityPageResponse getDoctorAvailability(Long doctorId, Pageable pageable) {
+        var doctor = doctorInCurrentHospital(doctorId);
+        Long hospitalId = HospitalContext.requireHospitalId();
+        var result = doctorAvailabilityRepository.findByHospital_IdAndDoctor_Id(hospitalId, doctor.getId(), pageable);
+        var dates = result.getContent().stream()
+                .map(day -> new DoctorAvailabilityDayResponse(day.getDate(), day.isAvailable(),
+                        day.getWorkingStartTime(), day.getWorkingEndTime()))
+                .toList();
+        return new DoctorAvailabilityPageResponse(doctor.getId(), dates, result.getNumber(), result.getSize(),
+                result.getTotalElements(), result.getTotalPages());
+    }
+
+    @Transactional(readOnly = true)
+    public DoctorAvailabilityDayResponse getDoctorAvailabilityForDate(Long doctorId, LocalDate date) {
+        doctorInCurrentHospital(doctorId);
+        if (date == null || date.isBefore(LocalDate.now())) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Availability date must be today or in the future.");
+        }
+        var availability = doctorAvailabilityRepository.findByHospital_IdAndDoctor_IdAndDate(
+                HospitalContext.requireHospitalId(), doctorId, date).orElse(null);
+        return availability == null
+                ? new DoctorAvailabilityDayResponse(date, false, null, null)
+                : new DoctorAvailabilityDayResponse(date, availability.isAvailable(),
+                        availability.getWorkingStartTime(), availability.getWorkingEndTime());
+    }
+
+    @Transactional
+    public DoctorDateAvailabilityResponse updateDoctorAvailabilityAsAdmin(Long doctorId, DoctorAvailabilityRequest request) {
+        var doctor = doctorInCurrentHospital(doctorId);
+        LocalDate date = request.date();
+        if (date.isBefore(LocalDate.now())) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Availability date cannot be in the past.");
+        }
+        if (Boolean.TRUE.equals(request.available()) && (request.workingStartTime() == null
+                || request.workingEndTime() == null || !request.workingEndTime().isAfter(request.workingStartTime()))) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Valid working hours are required when marking a date available.");
+        }
+        Long hospitalId = HospitalContext.requireHospitalId();
+        var hospital = hospitalRepository.findById(hospitalId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Hospital not found."));
+        var availability = doctorAvailabilityRepository.findByHospital_IdAndDoctor_IdAndDate(
+                hospitalId, doctorId, date).orElseGet(() -> new DoctorAvailability(hospital, doctor, date,
+                        false, request.workingStartTime(), request.workingEndTime()));
+        availability.setAvailable(request.available());
+        if (request.workingStartTime() != null && request.workingEndTime() != null) {
+            availability.setWorkingHours(request.workingStartTime(), request.workingEndTime());
+        }
+        doctorAvailabilityRepository.save(availability);
+        return new DoctorDateAvailabilityResponse(doctorId, date, request.available(),
+                request.available() ? "Doctor availability updated by admin." : "Doctor marked unavailable by admin.");
+    }
+
+    @Transactional
+    public Map<String, Object> applyDoctorLeave(Long doctorId, LocalDate date) {
+        var doctor = doctorInCurrentHospital(doctorId);
+        LocalDate today = LocalDate.now();
+        if (date.isBefore(today)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Leave date must be today or a future date.");
+        }
+        Long hospitalId = HospitalContext.requireHospitalId();
+        var availability = doctorAvailabilityRepository.findByHospital_IdAndDoctor_IdAndDate(
+                        hospitalId, doctorId, date)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.CONFLICT,
+                        "Doctor is not marked available on this date; leave can only be applied to an available doctor."));
+        if (!availability.isAvailable()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Doctor is not marked available on this date; leave can only be applied to an available doctor.");
+        }
+        availability.setAvailable(false);
+        doctorAvailabilityRepository.save(availability);
+        return Map.of("doctorId", doctorId, "date", date, "available", false,
+                "message", "Doctor leave applied for this date.");
+    }
+
+    private com.aman.hospital_management.model.AppUser doctorInCurrentHospital(Long doctorId) {
+        var membership = membershipRepository.findByHospital_IdAndUser_IdAndEnabledTrue(
+                        HospitalContext.requireHospitalId(), doctorId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Doctor not found in this hospital."));
+        if (membership.getRole() != com.aman.hospital_management.model.Role.DOCTOR) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "User must have the DOCTOR role in this hospital.");
+        }
+        return membership.getUser();
+    }
+
     @Transactional
     public Map<String, Object> setDoctorAvailabilitySchedule(String email, DoctorAvailabilityScheduleRequest request) {
         var doctor = userRepository.findByEmail(email)

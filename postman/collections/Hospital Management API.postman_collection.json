@@ -1687,7 +1687,7 @@
         },
         {
           "name": "Admin",
-          "description": "Run Authentication > Admin Login first.",
+          "description": "Hospital admins only. Run Authentication > Hospital Admin Login first; platform admin tokens are not authorized for these hospital-scoped requests.",
           "auth": {
             "type": "bearer",
             "bearer": [
@@ -1710,11 +1710,89 @@
             },
             {
               "name": "List Available Doctors By Date",
-              "description": "Admin lists doctors in this hospital who marked the selected date available.",
+              "description": "Returns only enabled doctors in the admin's hospital who are marked available on availabilityDate. Set availabilityDate in the selected environment to any date from today onwards. If blank, the pre-request script uses today's local date.",
+              "event": [
+                {
+                  "listen": "prerequest",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "let date = pm.environment.get('availabilityDate');",
+                      "if (!date) {",
+                      "    const now = new Date();",
+                      "    date = new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 10);",
+                      "    pm.environment.set('availabilityDate', date);",
+                      "}"
+                    ]
+                  }
+                }
+              ],
               "request": {
                 "method": "GET",
                 "header": [],
-                "url": "{{baseUrl}}/api/appointments/availability/doctors?date={{scheduleStartDate}}"
+                "url": "{{baseUrl}}/api/admin/doctors/available?date={{availabilityDate}}"
+              }
+            },
+            {
+              "name": "Get Doctor Availability Calendar",
+              "description": "Gets a paginated availability calendar for the selected doctor. Set doctorId, availabilityPage, and availabilityPageSize.",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": "{{baseUrl}}/api/admin/doctors/{{doctorId}}/availability?page={{availabilityPage}}&size={{availabilityPageSize}}"
+              }
+            },
+            {
+              "name": "Get Doctor Availability For Date",
+              "description": "Returns whether the selected doctor is available on scheduleStartDate and the configured working hours. A date with no record is returned as unavailable.",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": "{{baseUrl}}/api/admin/doctors/{{doctorId}}/availability/{{scheduleStartDate}}"
+              }
+            },
+            {
+              "name": "Set Doctor Availability For Date",
+              "description": "Admin sets availability and optional working hours for scheduleStartDate. To make the doctor unavailable, set available to false.",
+              "request": {
+                "method": "PUT",
+                "header": [
+                  { "key": "Content-Type", "value": "application/json" }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"date\": \"{{scheduleStartDate}}\",\n  \"available\": true,\n  \"workingStartTime\": \"09:00\",\n  \"workingEndTime\": \"17:00\"\n}",
+                  "options": { "raw": { "language": "json" } }
+                },
+                "url": "{{baseUrl}}/api/admin/doctors/{{doctorId}}/availability"
+              }
+            },
+            {
+              "name": "Apply Doctor Leave",
+              "description": "After running List Available Doctors By Date, set doctorId to one of the returned doctor IDs. Applies leave for that doctor on availabilityDate only. The API rejects the request if the doctor is not available on that date.",
+              "event": [
+                {
+                  "listen": "prerequest",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "if (!pm.environment.get('availabilityDate')) { throw new Error('Set availabilityDate or run List Available Doctors By Date first.'); }",
+                      "if (!pm.environment.get('doctorId')) { throw new Error('Set doctorId to a doctor returned by List Available Doctors By Date.'); }"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [
+                  { "key": "Content-Type", "value": "application/json" }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"date\": \"{{availabilityDate}}\"\n}",
+                  "options": { "raw": { "language": "json" } }
+                },
+                "url": "{{baseUrl}}/api/admin/doctors/{{doctorId}}/leave"
               }
             },
             {

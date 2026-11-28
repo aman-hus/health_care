@@ -153,6 +153,7 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.POST, "/api/auth/logout").authenticated()
                         .requestMatchers(HttpMethod.POST, "/api/admin/hospitals").hasRole("PLATFORM_ADMIN")
                         .requestMatchers(HttpMethod.GET, "/api/admin/hospitals").hasAnyRole("ADMIN", "PLATFORM_ADMIN")
+                        .requestMatchers("/api/admin/doctors/**").hasRole("ADMIN")
                         .requestMatchers("/api/admin/users/**", "/api/admin/appointments/**").hasRole("ADMIN")
                         .requestMatchers("/api/admin/**").hasAnyRole("ADMIN", "PLATFORM_ADMIN")
                         .requestMatchers("/api/doctor/**").hasRole("DOCTOR")
