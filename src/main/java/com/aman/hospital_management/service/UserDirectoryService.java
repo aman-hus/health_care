@@ -1,6 +1,7 @@
 package com.aman.hospital_management.service;
 
 import com.aman.hospital_management.dto.UserDirectoryResponse;
+import com.aman.hospital_management.model.Availability;
 import com.aman.hospital_management.repository.HospitalMembershipRepository;
 import com.aman.hospital_management.repository.UserRepository;
 import com.aman.hospital_management.repository.DoctorAvailabilityRepository;
@@ -12,7 +13,9 @@ import com.aman.hospital_management.dto.DoctorDateAvailabilityResponse;
 import com.aman.hospital_management.dto.DoctorAvailabilityScheduleRequest;
 import com.aman.hospital_management.dto.DoctorAvailabilityPageResponse;
 import com.aman.hospital_management.dto.DoctorAvailabilityDayResponse;
+import com.aman.hospital_management.dto.DoctorLeaveRequestResponse;
 import com.aman.hospital_management.security.HospitalContext;
+import com.aman.hospital_management.util.UserUtil;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -45,7 +48,7 @@ public class UserDirectoryService {
     }
 
     @Transactional
-    public DoctorDateAvailabilityResponse updateDoctorAvailability(String email, java.time.LocalDate date, boolean available,
+    public DoctorDateAvailabilityResponse updateDoctorAvailabilityRequest(String email, java.time.LocalDate date, Availability available,
             java.time.LocalTime workingStartTime, java.time.LocalTime workingEndTime) {
         var user = userRepository.findByEmail(email)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "User not found"));
@@ -58,7 +61,11 @@ public class UserDirectoryService {
         if (date.isBefore(java.time.LocalDate.now())) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Availability date cannot be in the past.");
         }
-        if (available && (workingStartTime == null || workingEndTime == null || !workingEndTime.isAfter(workingStartTime))) {
+        if (available == Availability.PENDING) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Use the leave request endpoint to submit a pending availability request.");
+        }
+        if (UserUtil.isAvailable(available) && (workingStartTime == null || workingEndTime == null || !workingEndTime.isAfter(workingStartTime))) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
                     "Working hours with an end time after the start time are required when marking a date available.");
         }
@@ -66,12 +73,12 @@ public class UserDirectoryService {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Hospital not found."));
         var availability = doctorAvailabilityRepository.findByHospital_IdAndDoctor_IdAndDate(
                 hospitalId, user.getId(), date).orElseGet(() -> new DoctorAvailability(hospital, user, date,
-                        false, workingStartTime, workingEndTime));
+                available, workingStartTime, workingEndTime));
         availability.setAvailable(available);
         if (workingStartTime != null && workingEndTime != null) availability.setWorkingHours(workingStartTime, workingEndTime);
         doctorAvailabilityRepository.save(availability);
         return new DoctorDateAvailabilityResponse(user.getId(), date, available,
-                available ? "Doctor marked available for this date." : "Doctor marked unavailable for this date.");
+                UserUtil.isAvailable(available) ? "Doctor marked available for this date." : "Doctor marked unavailable for this date.");
     }
 
     @Transactional(readOnly = true)
@@ -86,7 +93,7 @@ public class UserDirectoryService {
         }
         var result = doctorAvailabilityRepository.findByHospital_IdAndDoctor_Id(hospitalId, doctor.getId(), pageable);
         var dates = result.getContent().stream()
-                .map(day -> new DoctorAvailabilityDayResponse(day.getDate(), day.isAvailable(),
+                .map(day -> new DoctorAvailabilityDayResponse(day.getDate(), day.getAvailable(),
                         day.getWorkingStartTime(), day.getWorkingEndTime()))
                 .toList();
         return new DoctorAvailabilityPageResponse(doctor.getId(), dates, result.getNumber(), result.getSize(),
@@ -99,7 +106,7 @@ public class UserDirectoryService {
         Long hospitalId = HospitalContext.requireHospitalId();
         var result = doctorAvailabilityRepository.findByHospital_IdAndDoctor_Id(hospitalId, doctor.getId(), pageable);
         var dates = result.getContent().stream()
-                .map(day -> new DoctorAvailabilityDayResponse(day.getDate(), day.isAvailable(),
+                .map(day -> new DoctorAvailabilityDayResponse(day.getDate(), day.getAvailable(),
                         day.getWorkingStartTime(), day.getWorkingEndTime()))
                 .toList();
         return new DoctorAvailabilityPageResponse(doctor.getId(), dates, result.getNumber(), result.getSize(),
@@ -115,8 +122,8 @@ public class UserDirectoryService {
         var availability = doctorAvailabilityRepository.findByHospital_IdAndDoctor_IdAndDate(
                 HospitalContext.requireHospitalId(), doctorId, date).orElse(null);
         return availability == null
-                ? new DoctorAvailabilityDayResponse(date, false, null, null)
-                : new DoctorAvailabilityDayResponse(date, availability.isAvailable(),
+                ? new DoctorAvailabilityDayResponse(date, Availability.FALSE, null, null)
+                : new DoctorAvailabilityDayResponse(date, availability.getAvailable(),
                         availability.getWorkingStartTime(), availability.getWorkingEndTime());
     }
 
@@ -127,7 +134,11 @@ public class UserDirectoryService {
         if (date.isBefore(LocalDate.now())) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Availability date cannot be in the past.");
         }
-        if (Boolean.TRUE.equals(request.available()) && (request.workingStartTime() == null
+        if (request.available() == Availability.PENDING) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Pending status is reserved for doctor leave requests.");
+        }
+        if (UserUtil.isAvailable(request.available()) && (request.workingStartTime() == null
                 || request.workingEndTime() == null || !request.workingEndTime().isAfter(request.workingStartTime()))) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
                     "Valid working hours are required when marking a date available.");
@@ -137,37 +148,77 @@ public class UserDirectoryService {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Hospital not found."));
         var availability = doctorAvailabilityRepository.findByHospital_IdAndDoctor_IdAndDate(
                 hospitalId, doctorId, date).orElseGet(() -> new DoctorAvailability(hospital, doctor, date,
-                        false, request.workingStartTime(), request.workingEndTime()));
+                        Availability.FALSE, request.workingStartTime(), request.workingEndTime()));
         availability.setAvailable(request.available());
         if (request.workingStartTime() != null && request.workingEndTime() != null) {
             availability.setWorkingHours(request.workingStartTime(), request.workingEndTime());
         }
         doctorAvailabilityRepository.save(availability);
         return new DoctorDateAvailabilityResponse(doctorId, date, request.available(),
-                request.available() ? "Doctor availability updated by admin." : "Doctor marked unavailable by admin.");
+                UserUtil.isAvailable(request.available()) ? "Doctor availability updated by admin." : "Doctor marked unavailable by admin.");
     }
 
     @Transactional
     public Map<String, Object> applyDoctorLeave(Long doctorId, LocalDate date) {
         var doctor = doctorInCurrentHospital(doctorId);
+        return submitLeaveRequest(doctor, date);
+    }
+
+    @Transactional
+    public Map<String, Object> applyMyDoctorLeave(String email, LocalDate date) {
+        var doctor = userRepository.findByEmail(email)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "User not found."));
+        var membership = membershipRepository.findByHospital_IdAndUser_IdAndEnabledTrue(
+                        HospitalContext.requireHospitalId(), doctor.getId())
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "User not found in this hospital."));
+        if (membership.getRole() != com.aman.hospital_management.model.Role.DOCTOR) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only doctors can apply for leave.");
+        }
+        return submitLeaveRequest(doctor, date);
+    }
+
+    @Transactional
+    public Map<String, Object> decideDoctorLeave(Long doctorId, LocalDate date, boolean approve) {
+        doctorInCurrentHospital(doctorId);
+        var availability = doctorAvailabilityRepository.findByHospital_IdAndDoctor_IdAndDate(
+                        HospitalContext.requireHospitalId(), doctorId, date)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Leave request not found."));
+        if (availability.getAvailable() != Availability.PENDING) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Only pending leave requests can be decided.");
+        }
+        Availability result = approve ? Availability.FALSE : Availability.TRUE;
+        availability.setAvailable(result);
+        doctorAvailabilityRepository.save(availability);
+        return Map.of("doctorId", doctorId, "date", date, "available", result,
+                "message", approve ? "Doctor leave approved." : "Doctor leave rejected.");
+    }
+
+    @Transactional(readOnly = true)
+    public List<DoctorLeaveRequestResponse> getPendingDoctorLeaves() {
+        return doctorAvailabilityRepository.findByHospital_IdAndAvailableOrderByDateAsc(
+                        HospitalContext.requireHospitalId(), Availability.PENDING).stream()
+                .map(day -> new DoctorLeaveRequestResponse(day.getDoctor().getId(), day.getDoctor().getName(),
+                        day.getDate(), day.getAvailable()))
+                .toList();
+    }
+
+    private Map<String, Object> submitLeaveRequest(com.aman.hospital_management.model.AppUser doctor, LocalDate date) {
         LocalDate today = LocalDate.now();
-        if (date.isBefore(today)) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                    "Leave date must be today or a future date.");
+        if (date == null || date.isBefore(today)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Leave date must be today or a future date.");
         }
         Long hospitalId = HospitalContext.requireHospitalId();
-        var availability = doctorAvailabilityRepository.findByHospital_IdAndDoctor_IdAndDate(
-                        hospitalId, doctorId, date)
+        var availability = doctorAvailabilityRepository.findByHospital_IdAndDoctor_IdAndDate(hospitalId, doctor.getId(), date)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.CONFLICT,
                         "Doctor is not marked available on this date; leave can only be applied to an available doctor."));
-        if (!availability.isAvailable()) {
+        if (availability.getAvailable() != Availability.TRUE) {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                     "Doctor is not marked available on this date; leave can only be applied to an available doctor.");
         }
-        availability.setAvailable(false);
+        availability.setAvailable(Availability.PENDING);
         doctorAvailabilityRepository.save(availability);
-        return Map.of("doctorId", doctorId, "date", date, "available", false,
-                "message", "Doctor leave applied for this date.");
+        return Map.of("doctorId", doctor.getId(), "date", date, "available", Availability.PENDING,
+                "message", "Doctor leave request submitted for admin approval.");
     }
 
     private com.aman.hospital_management.model.AppUser doctorInCurrentHospital(Long doctorId) {
@@ -222,9 +273,9 @@ public class UserDirectoryService {
                     && !unavailableDates.contains(date);
             var day = existing.get(date);
             if (day == null) day = new com.aman.hospital_management.model.DoctorAvailability(hospital, doctor, date,
-                    available, request.workingStartTime(), request.workingEndTime());
+                    available ? Availability.TRUE : Availability.FALSE, request.workingStartTime(), request.workingEndTime());
             else {
-                day.setAvailable(available);
+                day.setAvailable(available ? Availability.TRUE : Availability.FALSE);
                 day.setWorkingHours(request.workingStartTime(), request.workingEndTime());
             }
             updates.add(day);

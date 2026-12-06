@@ -6,12 +6,14 @@ import com.aman.hospital_management.dto.DoctorAvailabilityRequest;
 import com.aman.hospital_management.dto.DoctorDateAvailabilityResponse;
 import com.aman.hospital_management.dto.DoctorAvailabilityScheduleRequest;
 import com.aman.hospital_management.dto.DoctorAvailabilityPageResponse;
+import com.aman.hospital_management.dto.DoctorLeaveRequest;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.PostMapping;
 import com.aman.hospital_management.service.UserDirectoryService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -41,8 +43,15 @@ public class UserController {
     @ResponseStatus(HttpStatus.OK)
     public DoctorDateAvailabilityResponse updateMyAvailability(Authentication authentication,
             @Valid @RequestBody DoctorAvailabilityRequest request) {
-        return userDirectoryService.updateDoctorAvailability(authentication.getName(), request.date(), request.available(),
+        return userDirectoryService.updateDoctorAvailabilityRequest(authentication.getName(), request.date(), request.available(),
                 request.workingStartTime(), request.workingEndTime());
+    }
+
+    @PostMapping("/me/leave")
+    @ResponseStatus(HttpStatus.CREATED)
+    public java.util.Map<String, Object> applyMyLeave(Authentication authentication,
+            @Valid @RequestBody DoctorLeaveRequest request) {
+        return userDirectoryService.applyMyDoctorLeave(authentication.getName(), request.date());
     }
 
     @GetMapping("/me/availability")

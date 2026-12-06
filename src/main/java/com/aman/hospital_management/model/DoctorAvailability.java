@@ -22,8 +22,9 @@ public class DoctorAvailability {
     @Column(name = "availability_date", nullable = false)
     private LocalDate date;
 
-    @Column(nullable = false)
-    private boolean available;
+    @Enumerated(EnumType.STRING)
+    @Column(name = "available", nullable = false)
+    private Availability available = Availability.TRUE;
 
     @Column(name = "working_start_time")
     private LocalTime workingStartTime;
@@ -32,18 +33,24 @@ public class DoctorAvailability {
     private LocalTime workingEndTime;
 
     protected DoctorAvailability() { }
-    public DoctorAvailability(Hospital hospital, AppUser doctor, LocalDate date, boolean available,
+    public DoctorAvailability(Hospital hospital, AppUser doctor, LocalDate date, Availability available,
                               LocalTime workingStartTime, LocalTime workingEndTime) {
         this.hospital = hospital;
         this.doctor = doctor;
         this.date = date;
-        this.available = available;
+        this.available = available == null ? Availability.TRUE : available;
         this.workingStartTime = workingStartTime;
         this.workingEndTime = workingEndTime;
     }
-    public void setAvailable(boolean available) { this.available = available; }
+    public void setAvailable(Availability available) { this.available = available == null ? Availability.TRUE : available; }
     public void setWorkingHours(LocalTime start, LocalTime end) { this.workingStartTime = start; this.workingEndTime = end; }
-    public boolean isAvailable() { return available; }
+    public Availability getAvailable() { return available == null ? Availability.TRUE : available; }
+
+    @PrePersist
+    @PreUpdate
+    private void defaultAvailability() {
+        if (available == null) available = Availability.TRUE;
+    }
     public LocalTime getWorkingStartTime() { return workingStartTime; }
     public LocalTime getWorkingEndTime() { return workingEndTime; }
     public AppUser getDoctor() { return doctor; }
