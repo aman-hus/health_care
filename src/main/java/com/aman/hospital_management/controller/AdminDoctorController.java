@@ -59,7 +59,7 @@ public class AdminDoctorController {
     @ResponseStatus(HttpStatus.CREATED)
     public Map<String, Object> applyLeave(@PathVariable Long doctorId,
             @Valid @RequestBody DoctorLeaveRequest request) {
-        return userDirectoryService.applyDoctorLeave(doctorId, request.date());
+        return userDirectoryService.applyDoctorLeave(doctorId, request.date(), request.remark());
     }
 
     @PostMapping("/{doctorId}/leave/{date}/approve")

@@ -1769,7 +1769,7 @@
             },
             {
               "name": "Apply Doctor Leave",
-              "description": "After running List Available Doctors By Date, set doctorId to one of the returned doctor IDs. Applies leave for that doctor on availabilityDate only. The API rejects the request if the doctor is not available on that date.",
+              "description": "After running List Available Doctors By Date, set doctorId to one of the returned doctor IDs. Submits a leave request for that doctor on availabilityDate with a required remark. The API rejects the request if the doctor is not available on that date.",
               "event": [
                 {
                   "listen": "prerequest",
@@ -1789,7 +1789,7 @@
                 ],
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n  \"date\": \"{{availabilityDate}}\"\n}",
+                  "raw": "{\n  \"date\": \"{{availabilityDate}}\",\n  \"remark\": \"Medical appointment\"\n}",
                   "options": { "raw": { "language": "json" } }
                 },
                 "url": "{{baseUrl}}/api/admin/doctors/{{doctorId}}/leave"

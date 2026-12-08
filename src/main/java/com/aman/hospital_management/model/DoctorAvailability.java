@@ -32,6 +32,9 @@ public class DoctorAvailability {
     @Column(name = "working_end_time")
     private LocalTime workingEndTime;
 
+    @Column(name = "leave_remark", columnDefinition = "TEXT")
+    private String leaveRemark;
+
     protected DoctorAvailability() { }
     public DoctorAvailability(Hospital hospital, AppUser doctor, LocalDate date, Availability available,
                               LocalTime workingStartTime, LocalTime workingEndTime) {
@@ -45,6 +48,8 @@ public class DoctorAvailability {
     public void setAvailable(Availability available) { this.available = available == null ? Availability.TRUE : available; }
     public void setWorkingHours(LocalTime start, LocalTime end) { this.workingStartTime = start; this.workingEndTime = end; }
     public Availability getAvailable() { return available == null ? Availability.TRUE : available; }
+    public void setLeaveRemark(String leaveRemark) { this.leaveRemark = leaveRemark; }
+    public String getLeaveRemark() { return leaveRemark; }
 
     @PrePersist
     @PreUpdate

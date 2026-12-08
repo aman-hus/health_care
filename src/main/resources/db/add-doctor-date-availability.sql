@@ -10,6 +10,7 @@ CREATE TABLE IF NOT EXISTS doctor_availability (
 
 ALTER TABLE doctor_availability ADD COLUMN IF NOT EXISTS working_start_time TIME;
 ALTER TABLE doctor_availability ADD COLUMN IF NOT EXISTS working_end_time TIME;
+ALTER TABLE doctor_availability ADD COLUMN IF NOT EXISTS leave_remark TEXT;
 -- Convert legacy boolean values in place; no new table is required.
 ALTER TABLE doctor_availability ALTER COLUMN available TYPE VARCHAR(16)
     USING CASE WHEN upper(available::text) = 'TRUE' THEN 'TRUE'
