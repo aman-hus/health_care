@@ -1,299 +1,2039 @@
 {
   "info": {
     "name": "Hospital Management API",
-    "description": "Smoke checks for authentication and patient profile endpoints. Uses synthetic data and expects the API at http://localhost:8080.",
+    "description": "Multi-hospital API. Fresh database: run Initial Platform Admin Setup, log in as platform admin without a hospitalId, create a hospital, then log in as the hospital admin created during hospital provisioning. Hospital admins create users under their token hospital.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "auth": {
-    "type": "bearer",
-    "bearer": [
-      { "key": "token", "value": "{{token}}", "type": "string" }
-    ]
+    "type": "noauth"
   },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:8080"
+    }
+  ],
   "item": [
     {
-      "name": "Patient profile requires authentication",
-      "request": {
-        "auth": { "type": "noauth" },
-        "method": "GET",
-        "header": [],
-        "url": "{{baseUrl}}/api/patient/profile"
+      "name": "File Upload",
+      "description": "Uploads a profile image to Cloudinary. Requires a patient bearer token. Accepted formats: JPEG, PNG, WEBP, and GIF; maximum size: 5 MB.",
+      "auth": {
+        "type": "bearer",
+        "bearer": [
+          {
+            "key": "token",
+            "value": "{{userToken}}",
+            "type": "string"
+          }
+        ]
       },
-      "event": [
+      "item": [
         {
-          "listen": "test",
-          "script": {
-            "type": "text/javascript",
-            "exec": [
-              "pm.test('Unauthenticated request is rejected with 401', function () {",
-              "    pm.response.to.have.status(401);",
-              "    const body = pm.response.json();",
-              "    pm.expect(body.status).to.eql(401);",
-              "    pm.expect(body.error).to.eql('Unauthorized');",
-              "    pm.expect(body.message).to.be.a('string').and.not.empty;",
-              "});"
-            ]
+          "name": "Upload Image",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "image",
+                  "type": "file",
+                  "src": null
+                }
+              ]
+            },
+            "url": "{{baseUrl}}/api/file/upload"
           }
         }
       ]
     },
     {
-      "name": "Register patient (role escalation check)",
-      "event": [
+      "name": "Profile Photo",
+      "description": "Use profileToken, saved by any Authentication login request, to read or manage the signed-in user's photo.",
+      "auth": {
+        "type": "bearer",
+        "bearer": [
+          {
+            "key": "token",
+            "value": "{{profileToken}}",
+            "type": "string"
+          }
+        ]
+      },
+      "item": [
         {
-          "listen": "prerequest",
-          "script": {
-            "type": "text/javascript",
-            "exec": [
-              "pm.environment.set('testEmail', 'postman.test.' + Date.now() + '@example.com');",
-              "pm.environment.set('testPassword', 'PostmanTestPass123!');"
-            ]
+          "name": "Get My Profile",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/users/me"
           }
         },
         {
-          "listen": "test",
-          "script": {
-            "type": "text/javascript",
-            "exec": [
-              "pm.test('Registration returns 201', function () { pm.response.to.have.status(201); });",
-              "pm.test('Public registration always assigns PATIENT', function () {",
-              "    pm.expect(pm.response.json().role).to.eql('PATIENT');",
-              "});"
-            ]
+          "name": "Upload or Replace My Photo",
+          "request": {
+            "method": "PUT",
+            "header": [],
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "image",
+                  "type": "file",
+                  "src": null
+                }
+              ]
+            },
+            "url": "{{baseUrl}}/api/users/me/photo"
+          }
+        },
+        {
+          "name": "Remove My Photo",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": "{{baseUrl}}/api/users/me/photo"
           }
         }
-      ],
-      "request": {
-        "auth": { "type": "noauth" },
-        "method": "POST",
-        "header": [{ "key": "Content-Type", "value": "application/json" }],
-        "body": {
-          "mode": "raw",
-          "raw": "{\n  \"name\": \"Postman Test Patient\",\n  \"email\": \"{{testEmail}}\",\n  \"password\": \"{{testPassword}}\",\n  \"role\": \"ADMIN\"\n}",
-          "options": { "raw": { "language": "json" } }
-        },
-        "url": "{{baseUrl}}/api/auth/register"
-      }
+      ]
     },
     {
-      "name": "Login",
-      "event": [
+      "name": "User Directory",
+      "description": "Lists users in the selected hospital only. Set userDirectoryToken to a valid bearer token for that hospital. Password hashes are never returned.",
+      "auth": {
+        "type": "bearer",
+        "bearer": [
+          {
+            "key": "token",
+            "value": "{{userDirectoryToken}}",
+            "type": "string"
+          }
+        ]
+      },
+      "item": [
         {
-          "listen": "test",
-          "script": {
-            "type": "text/javascript",
-            "exec": [
-              "pm.test('Login returns 200 and a token', function () {",
-              "    pm.response.to.have.status(200);",
-              "    pm.expect(pm.response.json().token).to.be.a('string').and.not.empty;",
-              "});",
-              "pm.environment.set('token', pm.response.json().token);"
-            ]
+          "name": "Get All Users",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('User directory returns users for the selected hospital', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "    const users = pm.response.json();",
+                  "    pm.expect(users).to.be.an('array');",
+                  "    users.forEach(function (user) {",
+                  "        pm.expect(user).to.have.all.keys('id', 'name', 'email', 'role', 'enabled', 'contactNumber', 'gender', 'dateOfBirth', 'profileImageUrl', 'specialization', 'mrnNumber', 'createdAt', 'updatedAt');",
+                  "        pm.expect(user.mrnNumber).to.be.a('string').and.not.empty;",
+                  "        pm.expect(user).not.to.have.property('passwordHash');",
+                  "    });",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/users"
+          }
+        },
+        {
+          "name": "Get User By ID",
+          "description": "Uses userId from the environment. Run a role login or create a user first to populate it.",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('User lookup returns the requested user without credentials', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "    const user = pm.response.json();",
+                  "    pm.expect(String(user.id)).to.eql(String(pm.environment.get('userId')));",
+                  "    pm.expect(user).to.have.all.keys('id', 'name', 'email', 'role', 'enabled', 'profileImageUrl', 'specialization', 'mrnNumber', 'createdAt', 'updatedAt');",
+                  "    pm.expect(user.mrnNumber).to.be.a('string').and.not.empty;",
+                  "    pm.expect(user).not.to.have.property('passwordHash');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/users/{{userId}}"
+          }
+        },
+        {
+          "name": "Reject All Users Without Token",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Unauthenticated user directory request returns 401', function () { pm.response.to.have.status(401); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/users"
           }
         }
-      ],
-      "request": {
-        "auth": { "type": "noauth" },
-        "method": "POST",
-        "header": [{ "key": "Content-Type", "value": "application/json" }],
-        "body": {
-          "mode": "raw",
-          "raw": "{\n  \"email\": \"{{testEmail}}\",\n  \"password\": \"{{testPassword}}\"\n}",
-          "options": { "raw": { "language": "json" } }
-        },
-        "url": "{{baseUrl}}/api/auth/login"
-      }
+      ]
     },
     {
-      "name": "Create patient profile",
-      "event": [
+      "name": "Authentication",
+      "description": "On a fresh database, create a platform admin account without creating a hospital. Log in as the platform admin, then create hospitals separately in the Admin folder. Hospital-scoped user creation uses the hospital admin token hospital.",
+      "item": [
         {
-          "listen": "test",
-          "script": {
-            "type": "text/javascript",
-            "exec": [
-              "pm.test('Profile creation returns 201', function () { pm.response.to.have.status(201); });",
-              "pm.test('Response contains synthetic profile data', function () {",
-              "    const body = pm.response.json();",
-              "    pm.expect(body.phoneNumber).to.eql('000-000-0000');",
-              "    pm.expect(body.id).to.exist;",
-              "    pm.environment.set('profileId', body.id);",
-              "});"
-            ]
+          "name": "List Hospitals (select before login)",
+          "description": "Returns active hospital IDs, names, and codes. The test selects hospitalId if already set; otherwise it selects the first hospital. Change hospitalId in the environment to work with another hospital.",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Active hospital list is returned', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "    const hospitals = pm.response.json();",
+                  "    pm.expect(hospitals).to.be.an('array');",
+                  "    if (hospitals.length) {",
+                  "        let selected = hospitals.find(h => String(h.id) === String(pm.environment.get('hospitalId')));",
+                  "        if (!selected) selected = hospitals[0];",
+                  "        pm.environment.set('hospitalId', selected.id);",
+                  "        pm.environment.set('hospitalCode', selected.code);",
+                  "        pm.environment.set('hospitalName', selected.name);",
+                  "    }",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/auth/hospitals"
+          }
+        },
+        {
+          "name": "Initial Platform Admin Setup (run once)",
+          "description": "Fresh database only. Creates only the first PLATFORM_ADMIN account. Set adminName, adminEmail, and adminPassword. Then log in as the platform admin and create a hospital separately using Admin > Hospital Management > Create Hospital.",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('First admin is created', function () {",
+                  "    pm.response.to.have.status(201);",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body.role).to.eql('PLATFORM_ADMIN');",
+                  "    pm.environment.set('adminId', body.id);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"{{adminName}}\",\n  \"email\": \"{{adminEmail}}\",\n  \"password\": \"{{adminPassword}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/auth/bootstrap-admin"
+          }
+        },
+        {
+          "name": "Admin Login",
+          "description": "Logs in and saves the JWT as adminToken for the Admin folder requests.",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Platform admin login returns a token', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body.token).to.be.a('string').and.not.empty;",
+                  "    pm.expect(['ADMIN', 'PLATFORM_ADMIN']).to.include(body.role);",
+                  "    pm.environment.set('adminToken', body.token);",
+                  "    pm.environment.set('profileToken', body.token);",
+                  "    pm.environment.set('adminId', body.userId);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{adminEmail}}\",\n  \"password\": \"{{adminPassword}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/auth/login"
+          }
+        },
+        {
+          "name": "Contact Number Login",
+          "description": "Logs in using a user's registered contact number, password, and hospitalId. Set loginContactNumber, loginPassword, and hospitalId in the environment. Email-based login remains supported.",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Contact number login returns a token', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body.token).to.be.a('string').and.not.empty;",
+                  "    pm.expect(body.role).to.be.a('string').and.not.empty;",
+                  "    pm.environment.set('profileToken', body.token);",
+                  "    pm.environment.set('userToken', body.token);",
+                  "    pm.environment.set('userId', body.userId);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"contactNumber\": \"{{loginContactNumber}}\",\n  \"password\": \"{{loginPassword}}\",\n  \"hospitalId\": {{hospitalId}}\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": "{{baseUrl}}/api/auth/login"
+          }
+        },
+        {
+          "name": "Forgot Password (DOB verification)",
+          "description": "Submits a password reset using exactly one account identifier (email or contact number), date of birth in YYYY-MM-DD format, and the new password. This flow does not send an email, WhatsApp, or SMS. Set recoveryContactNumber, recoveryDateOfBirth, and recoveryNewPassword; use recoveryEmail instead of recoveryContactNumber if recovering by email.",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Forgot password request returns success', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "    pm.expect(pm.response.json().message).to.eql('Password reset successfully.');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"contactNumber\": \"{{recoveryContactNumber}}\",\n  \"dateOfBirth\": \"{{recoveryDateOfBirth}}\",\n  \"newPassword\": \"{{recoveryNewPassword}}\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": "{{baseUrl}}/api/auth/forgot-password"
+          }
+        },
+        {
+          "name": "Logout",
+          "description": "Revokes the bearer token saved as profileToken by the last successful login request.",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Logout revokes the current bearer token', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "    pm.expect(pm.response.json().success).to.eql(true);",
+                  "    pm.expect(pm.response.json().message).to.eql('Logged out successfully.');",
+                  "    ['profileToken', 'adminToken', 'userToken', 'nurseToken', 'doctorToken', 'medicalStaffToken', 'userDirectoryToken'].forEach(function (key) { pm.environment.unset(key); });",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{profileToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [],
+            "url": "{{baseUrl}}/api/auth/logout"
+          }
+        },
+        {
+          "name": "Patient Login",
+          "description": "Logs in as the patient created by Admin > User Management and saves userToken/userId.",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Patient login returns token and PATIENT role', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body.role).to.eql('PATIENT');",
+                  "    pm.expect(String(body.hospitalId)).to.eql(String(pm.environment.get('hospitalId')));",
+                  "    pm.environment.set('userToken', body.token);",
+                  "    pm.environment.set('profileToken', body.token);",
+                  "    pm.environment.set('userDirectoryToken', body.token);",
+                  "    pm.environment.set('userId', body.userId);",
+                  "    pm.environment.set('patientId', body.userId);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{newUserEmail}}\",\n  \"password\": \"{{newUserPassword}}\",\n  \"hospitalId\": {{hospitalId}}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/auth/login"
+          }
+        },
+        {
+          "name": "Nurse Login",
+          "description": "Logs in as a nurse and saves nurseToken. Set nurseEmail and nursePassword in the environment first.",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Nurse login returns token and NURSE role', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body.role).to.eql('NURSE');",
+                  "    pm.environment.set('nurseToken', body.token);",
+                  "    pm.environment.set('profileToken', body.token);",
+                  "    pm.environment.set('userDirectoryToken', body.token);",
+                  "    pm.environment.set('nurseId', body.userId);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{nurseEmail}}\",\n  \"password\": \"{{nursePassword}}\",\n  \"hospitalId\": {{hospitalId}}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/auth/login"
+          }
+        },
+        {
+          "name": "Doctor Login",
+          "description": "Logs in as a doctor and saves doctorToken. Set doctorEmail and doctorPassword in the environment first.",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Doctor login returns token and DOCTOR role', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body.role).to.eql('DOCTOR');",
+                  "    pm.environment.set('doctorToken', body.token);",
+                  "    pm.environment.set('profileToken', body.token);",
+                  "    pm.environment.set('userDirectoryToken', body.token);",
+                  "    pm.environment.set('doctorId', body.userId);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{doctorEmail}}\",\n  \"password\": \"{{doctorPassword}}\",\n  \"hospitalId\": {{hospitalId}}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/auth/login"
+          }
+        },
+        {
+          "name": "Medical Staff Login",
+          "description": "Logs in as medical staff and saves medicalStaffToken and the generic userDirectoryToken.",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Medical staff login returns token and MEDICAL_STAFF role', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body.role).to.eql('MEDICAL_STAFF');",
+                  "    pm.environment.set('medicalStaffToken', body.token);",
+                  "    pm.environment.set('profileToken', body.token);",
+                  "    pm.environment.set('medicalStaffId', body.userId);",
+                  "    pm.environment.set('userDirectoryToken', body.token);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{medicalStaffEmail}}\",\n  \"password\": \"{{medicalStaffPassword}}\",\n  \"hospitalId\": {{hospitalId}}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/auth/login"
+          }
+        },
+        {
+          "name": "Hospital Admin Login",
+          "description": "Logs in as the hospital admin created by Create Hospital (Platform Admin). Uses newHospitalId and saves adminToken for that hospital.",
+          "event": [
+            {
+              "script": {
+                "exec": [
+                  "pm.test('Hospital admin login returns ADMIN role for the created hospital', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body.role).to.eql('ADMIN');",
+                  "    pm.expect(String(body.hospitalId)).to.eql(String(pm.environment.get('newHospitalId')));",
+                  "    pm.environment.set('adminToken', body.token);",
+                  "    pm.environment.set('profileToken', body.token);",
+                  "    pm.environment.set('userDirectoryToken', body.token);",
+                  "    pm.environment.set('adminId', body.userId);",
+                  "    pm.environment.set('hospitalId', body.hospitalId);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              },
+              "listen": "test"
+            }
+          ],
+          "request": {
+            "header": [
+              {
+                "value": "application/json",
+                "key": "Content-Type"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              },
+              "raw": "{\n  \"email\": \"{{hospitalAdminEmail}}\",\n  \"password\": \"{{hospitalAdminPassword}}\",\n  \"hospitalId\": {{newHospitalId}}\n}"
+            },
+            "url": "{{baseUrl}}/api/auth/login",
+            "method": "POST",
+            "auth": {
+              "type": "noauth"
+            }
           }
         }
-      ],
-      "request": {
-        "method": "POST",
-        "header": [{ "key": "Content-Type", "value": "application/json" }],
-        "body": {
-          "mode": "raw",
-          "raw": "{\n  \"dateOfBirth\": \"1990-01-01\",\n  \"phoneNumber\": \"000-000-0000\",\n  \"address\": \"Postman Test Address\",\n  \"emergencyContactName\": \"Test Contact\",\n  \"emergencyContactPhone\": \"000-000-0001\"\n}",
-          "options": { "raw": { "language": "json" } }
-        },
-        "url": "{{baseUrl}}/api/patient/profile"
-      }
+      ]
     },
     {
-      "name": "Get patient profile",
-      "event": [
-        {
-          "listen": "test",
-          "script": {
-            "type": "text/javascript",
-            "exec": [
-              "pm.test('Profile retrieval returns 200', function () { pm.response.to.have.status(200); });",
-              "pm.test('Retrieved profile belongs to the signed-in test patient', function () {",
-              "    pm.expect(pm.response.json().id).to.eql(pm.environment.get('profileId'));",
-              "});"
-            ]
+      "name": "Admin",
+      "description": "Platform admins use adminToken to create hospitals. After provisioning, run Hospital Admin Login before hospital-scoped user and appointment requests.",
+      "auth": {
+        "type": "bearer",
+        "bearer": [
+          {
+            "key": "token",
+            "value": "{{adminToken}}",
+            "type": "string"
           }
+        ]
+      },
+      "item": [
+        {
+          "name": "Hospital Management",
+          "description": "Platform admins create hospitals separately from their platform account. Hospital-specific operations use a hospital admin token.",
+          "item": [
+            {
+              "name": "Create Hospital (Platform Admin)",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('Hospital and first hospital admin are created', function () {",
+                      "    pm.response.to.have.status(201);",
+                      "    const body = pm.response.json();",
+                      "    pm.expect(body.hospitalId).to.exist;",
+                      "    pm.expect(body.adminId).to.exist;",
+                      "    pm.expect(body.adminEmail).to.eql(pm.environment.get('hospitalAdminEmail'));",
+                      "    pm.environment.set('newHospitalId', body.hospitalId);",
+                      "    pm.environment.set('newHospitalCode', body.code);",
+                      "});"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"name\": \"{{newHospitalName}}\",\n  \"code\": \"{{newHospitalCodeInput}}\",\n  \"adminName\": \"{{hospitalAdminName}}\",\n  \"adminEmail\": \"{{hospitalAdminEmail}}\",\n  \"adminPassword\": \"{{hospitalAdminPassword}}\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": "{{baseUrl}}/api/admin/hospitals"
+              },
+              "description": "Platform admin only. Creates a hospital and its first ADMIN account in one transaction. The response returns hospitalId and admin details. The platform admin is not added as a hospital member."
+            },
+            {
+              "name": "List Hospitals (Admin)",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": "{{baseUrl}}/api/admin/hospitals"
+              }
+            }
+          ]
+        },
+        {
+          "name": "User Management",
+          "description": "Hospital admins create accounts for their selected hospital. The hospital is taken from the bearer token; do not send hospitalId in this request. Set newUserRole to ADMIN, DOCTOR, PATIENT, NURSE, or MEDICAL_STAFF.",
+          "item": [
+            {
+              "name": "Create User",
+              "event": [
+                {
+                  "listen": "prerequest",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "if (!pm.environment.get('newUserEmail')) pm.environment.set('newUserEmail', 'postman.patient.' + Date.now() + '@example.com');",
+                      "if (!pm.environment.get('newUserPassword')) pm.environment.set('newUserPassword', 'PostmanPatientPass123!');",
+                      "if (!pm.environment.get('newUserName')) pm.environment.set('newUserName', 'Postman Test Patient');",
+                      "if (!pm.environment.get('newUserRole')) pm.environment.set('newUserRole', 'PATIENT');",
+                      "if (!pm.environment.get('newUserContactNumber')) pm.environment.set('newUserContactNumber', '+1-555-0100');",
+                      "if (!pm.environment.get('newUserGender')) pm.environment.set('newUserGender', 'FEMALE');",
+                      "if (!pm.environment.get('newUserDateOfBirth')) pm.environment.set('newUserDateOfBirth', '1990-01-01');"
+                    ]
+                  }
+                },
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('User created with requested role and token hospital', function () {",
+                      "    pm.response.to.have.status(201);",
+                      "    const body = pm.response.json();",
+                      "    pm.expect(body.role).to.eql(pm.environment.get('newUserRole') || 'PATIENT');",
+                      "    pm.expect(body.enabled).to.eql(true);",
+                      "    pm.expect(body.contactNumber).to.eql(pm.environment.get('newUserContactNumber'));",
+                      "    pm.expect(body.gender).to.eql(pm.environment.get('newUserGender'));",
+                      "    pm.expect(body.dateOfBirth).to.eql(pm.environment.get('newUserDateOfBirth'));",
+                      "    pm.expect(String(body.hospitalId)).to.eql(String(pm.environment.get('hospitalId')));",
+                      "    pm.environment.set('userId', body.id);",
+                      "    if (body.role === 'PATIENT') pm.environment.set('patientId', body.id);",
+                      "});"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"name\": \"{{newUserName}}\",\n  \"email\": \"{{newUserEmail}}\",\n  \"password\": \"{{newUserPassword}}\",\n  \"role\": \"{{newUserRole}}\",\n  \"contactNumber\": \"{{newUserContactNumber}}\",\n  \"gender\": \"{{newUserGender}}\",\n  \"dateOfBirth\": \"{{newUserDateOfBirth}}\",\n  \"specialization\": \"{{newUserSpecialization}}\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": "{{baseUrl}}/api/admin/users"
+              },
+              "description": "Creates the user in the hospital selected by the bearer token. Do not send hospitalId; the response includes it. Specialization is optional and used for doctor accounts."
+            }
+          ]
+        },
+        {
+          "name": "Authorization Checks",
+          "description": "Role-denial checks. Run Admin Login and Patient Login first.",
+          "item": [
+            {
+              "name": "Reject User Creation Without Token",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('Unauthenticated user creation returns 401', function () { pm.response.to.have.status(401); });"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "auth": {
+                  "type": "noauth"
+                },
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"name\": \"Unauthorized Attempt\",\n  \"email\": \"unauthorized@example.com\",\n  \"password\": \"NotARealPass123!\",\n  \"role\": \"PATIENT\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": "{{baseUrl}}/api/admin/users"
+              }
+            },
+            {
+              "name": "Reject User Creation With Patient Token",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('Non-admin user creation returns 403', function () { pm.response.to.have.status(403); });"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{userToken}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"name\": \"Should Not Be Created\",\n  \"email\": \"forbidden@example.com\",\n  \"password\": \"NotARealPass123!\",\n  \"role\": \"PATIENT\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": "{{baseUrl}}/api/admin/users"
+              }
+            },
+            {
+              "name": "Reject Patient Profile Read With Admin Token",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('Admin role cannot access patient-only profile routes', function () { pm.response.to.have.status(403); });"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": "{{baseUrl}}/api/profile/{{userId}}"
+              }
+            },
+            {
+              "name": "Deny Unconfigured API Route By Default",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('Authenticated request to an unconfigured API route returns 403', function () { pm.response.to.have.status(403); });"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": "{{baseUrl}}/api/rbac-policy-check"
+              }
+            }
+          ]
         }
-      ],
-      "request": { "method": "GET", "header": [], "url": "{{baseUrl}}/api/patient/profile" }
+      ]
     },
     {
-      "name": "Update patient profile",
-      "event": [
+      "name": "Appointments",
+      "description": "Availability workflow: doctor sets a two-month schedule and working hours; patients check the date and list open slots; booking uses an open slot and creates a PENDING appointment for the doctor's later decision.",
+      "item": [
         {
-          "listen": "test",
-          "script": {
-            "type": "text/javascript",
-            "exec": [
-              "pm.test('Profile update returns 200', function () { pm.response.to.have.status(200); });",
-              "pm.test('Updated phone number is returned', function () {",
-              "    pm.expect(pm.response.json().phoneNumber).to.eql('000-000-0002');",
-              "});"
+          "name": "Availability Lookup (Hospital Users)",
+          "description": "Use the token saved by the most recent login. Any authenticated user with membership in the selected hospital can look up that hospital's doctor availability.",
+          "auth": {
+            "type": "bearer",
+            "bearer": [
+              {
+                "key": "token",
+                "value": "{{profileToken}}",
+                "type": "string"
+              }
             ]
-          }
-        }
-      ],
-      "request": {
-        "method": "PUT",
-        "header": [{ "key": "Content-Type", "value": "application/json" }],
-        "body": {
-          "mode": "raw",
-          "raw": "{\n  \"dateOfBirth\": \"1990-01-01\",\n  \"phoneNumber\": \"000-000-0002\",\n  \"address\": \"Postman Test Address Updated\",\n  \"emergencyContactName\": \"Test Contact\",\n  \"emergencyContactPhone\": \"000-000-0003\"\n}",
-          "options": { "raw": { "language": "json" } }
+          },
+          "item": [
+            {
+              "name": "Get Doctor Availability Calendar (Paginated)",
+              "description": "Returns saved available and explicitly unavailable dates for the doctor, ordered by date. Dates without a saved availability record are not included. page is zero-based; size defaults to 20 and is limited to 100.",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": "{{baseUrl}}/api/appointments/availability/calendar?doctorId={{doctorId}}&page={{availabilityPage}}&size={{availabilityPageSize}}"
+              }
+            }
+          ]
         },
-        "url": "{{baseUrl}}/api/patient/profile"
-      }
+        {
+          "name": "Patient",
+          "description": "Run Authentication > Patient Login first.",
+          "auth": {
+            "type": "bearer",
+            "bearer": [
+              {
+                "key": "token",
+                "value": "{{userToken}}",
+                "type": "string"
+              }
+            ]
+          },
+          "item": [
+            {
+              "name": "Book Appointment For Myself",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('Patient appointment is created', function () {",
+                      "    pm.response.to.have.status(201);",
+                      "    const body = pm.response.json();",
+                      "    pm.expect(String(body.patientId)).to.eql(String(pm.environment.get('userId')));",
+                      "    pm.expect(body.status).to.eql('PENDING');",
+                      "    pm.environment.set('appointmentId', body.id);",
+                      "});"
+                    ]
+                  }
+                },
+                {
+                  "listen": "prerequest",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "const appointmentAt = pm.environment.get('appointmentAt');",
+                      "if (!appointmentAt) { throw new Error('Run Get Open Appointment Slots first to select a free slot.'); }"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"doctorId\": {{doctorId}},\n  \"appointmentAt\": \"{{appointmentAt}}\",\n  \"reason\": \"Postman test appointment\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": "{{baseUrl}}/api/appointments"
+              },
+              "description": "Books using appointmentAt saved by Get Open Appointment Slots. The doctor must be available on that date, and pending or scheduled appointments block overlapping slots."
+            },
+            {
+              "name": "Get My Appointments",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": "{{baseUrl}}/api/appointments/mine"
+              }
+            },
+            {
+              "name": "Reschedule My Appointment",
+              "description": "Reschedules to an open appointment slot. First run the doctor's availability slot lookup for the target date; it saves the selected slot start in appointmentAt.",
+              "request": {
+                "method": "PATCH",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"appointmentAt\": \"{{appointmentAt}}\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": "{{baseUrl}}/api/appointments/{{appointmentId}}/reschedule"
+              }
+            },
+            {
+              "name": "Delete My Appointment",
+              "description": "Deletes an appointment only if the signed-in patient is its patient. Uses appointmentId saved by the booking request or set manually.",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('Patient deletes own appointment', function () { pm.response.to.have.status(204); });"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "DELETE",
+                "header": [],
+                "url": "{{baseUrl}}/api/appointments/{{appointmentId}}"
+              }
+            },
+            {
+              "name": "Check Doctor Availability By Date",
+              "description": "Checks whether the selected doctor marked this date available.",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": "{{baseUrl}}/api/appointments/availability?doctorId={{doctorId}}&date={{scheduleStartDate}}"
+              }
+            },
+            {
+              "name": "List Available Doctors By Date",
+              "description": "Lists doctors in this hospital who marked the selected date available.",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": "{{baseUrl}}/api/appointments/availability/doctors?date={{scheduleStartDate}}"
+              }
+            },
+            {
+              "name": "Get Open Appointment Slots",
+              "description": "Returns open 20-minute slots separated by 10-minute breaks. Saves the first slot start as appointmentAt for booking.",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": "{{baseUrl}}/api/appointments/availability/slots?doctorId={{doctorId}}&date={{scheduleStartDate}}"
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('Open slots are returned', function () {",
+                      "    pm.response.to.have.status(200);",
+                      "    const slots = pm.response.json();",
+                      "    pm.expect(slots.length).to.be.greaterThan(0);",
+                      "    pm.environment.set('appointmentAt', slots[0].startAt);",
+                      "});"
+                    ]
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "Nurse",
+          "description": "Run Authentication > Nurse Login first. Nurses cannot book appointments in this API; use this request to confirm the server denies the operation. Set patientId and doctorId in the environment.",
+          "auth": {
+            "type": "bearer",
+            "bearer": [
+              {
+                "key": "token",
+                "value": "{{nurseToken}}",
+                "type": "string"
+              }
+            ]
+          },
+          "item": [
+            {
+              "name": "Reject Nurse Appointment Booking",
+              "event": [
+                {
+                  "listen": "prerequest",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "const appointmentAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);",
+                      "appointmentAt.setHours(11, 0, 0, 0);",
+                      "pm.environment.set('appointmentAt', appointmentAt.toISOString().slice(0, 19));"
+                    ]
+                  }
+                },
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('Nurse appointment booking is forbidden', function () {",
+                      "    pm.response.to.have.status(403);",
+                      "});"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"patientId\": {{userId}},\n  \"doctorId\": {{doctorId}},\n  \"nurseId\": {{nurseId}},\n  \"appointmentAt\": \"{{appointmentAt}}\",\n  \"reason\": \"Nurse booked appointment\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": "{{baseUrl}}/api/appointments"
+              }
+            },
+            {
+              "name": "Get Appointments Assigned To Me",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": "{{baseUrl}}/api/appointments/mine"
+              }
+            },
+            {
+              "name": "Delete Assigned Appointment (Expected 403)",
+              "description": "Nurses cannot delete appointments. Use a real appointmentId to verify the role restriction.",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('Nurse cannot delete appointments', function () { pm.response.to.have.status(403); });"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "DELETE",
+                "header": [],
+                "url": "{{baseUrl}}/api/appointments/{{appointmentId}}"
+              }
+            }
+          ]
+        },
+        {
+          "name": "Doctor",
+          "description": "Run Authentication > Doctor Login first.",
+          "auth": {
+            "type": "bearer",
+            "bearer": [
+              {
+                "key": "token",
+                "value": "{{doctorToken}}",
+                "type": "string"
+              }
+            ]
+          },
+          "item": [
+            {
+              "name": "Get Appointments Assigned To Me",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": "{{baseUrl}}/api/appointments/mine"
+              }
+            },
+            {
+              "name": "Accept Pending Appointment",
+              "description": "Accepts a pending appointment assigned to the signed-in doctor. Uses appointmentId saved by the patient booking request or set manually.",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('Doctor accepts pending appointment', function () {",
+                      "    pm.response.to.have.status(200);",
+                      "    pm.expect(pm.response.json().status).to.eql('SCHEDULED');",
+                      "});"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [],
+                "url": "{{baseUrl}}/api/appointments/{{appointmentId}}/accept"
+              }
+            },
+            {
+              "name": "Reject Pending Appointment",
+              "description": "Use this instead of Accept Pending Appointment for a pending appointment assigned to the signed-in doctor.",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('Doctor rejects pending appointment', function () {",
+                      "    pm.response.to.have.status(200);",
+                      "    pm.expect(pm.response.json().status).to.eql('REJECTED');",
+                      "});"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [],
+                "url": "{{baseUrl}}/api/appointments/{{appointmentId}}/reject"
+              }
+            },
+            {
+              "name": "Reschedule Assigned Appointment",
+              "description": "Reschedules to an open appointment slot. First run the doctor's availability slot lookup for the target date; it saves the selected slot start in appointmentAt.",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('Doctor appointment time is updated', function () {",
+                      "    pm.response.to.have.status(200);",
+                      "    const expected = pm.environment.get('appointmentAt');",
+                      "    const actual = pm.response.json().appointmentAt;",
+                      "    pm.expect(actual).to.eql(expected);",
+                      "});"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "PATCH",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"appointmentAt\": \"{{appointmentAt}}\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": "{{baseUrl}}/api/appointments/{{appointmentId}}/reschedule"
+              }
+            },
+            {
+              "name": "Delete Assigned Appointment",
+              "description": "Deletes an appointment only if it is assigned to the signed-in doctor. Uses appointmentId saved by booking or set manually.",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('Doctor deletes assigned appointment', function () { pm.response.to.have.status(204); });"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "DELETE",
+                "header": [],
+                "url": "{{baseUrl}}/api/appointments/{{appointmentId}}"
+              }
+            },
+            {
+              "name": "Get My Availability (Paginated)",
+              "description": "Returns the signed-in doctor's saved available and unavailable dates. No doctorId is needed. page is zero-based; size defaults to 20 and is limited to 100.",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": "{{baseUrl}}/api/users/me/availability?page={{availabilityPage}}&size={{availabilityPageSize}}"
+              }
+            },
+            {
+              "name": "Set Availability Schedule (up to 2 months)",
+              "description": "Doctor sets recurring available weekdays, working hours, and date overrides for a range up to two months. Set scheduleStartDate and scheduleEndDate in the environment.",
+              "request": {
+                "method": "PUT",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"startDate\": \"{{scheduleStartDate}}\",\n  \"endDate\": \"{{scheduleEndDate}}\",\n  \"workingStartTime\": \"09:00\",\n  \"workingEndTime\": \"15:00\",\n  \"availableDays\": [\n    \"MONDAY\",\n    \"WEDNESDAY\",\n    \"FRIDAY\"\n  ],\n  \"availableDates\": [],\n  \"unavailableDates\": []\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": "{{baseUrl}}/api/users/me/availability/schedule"
+              }
+            },
+            {
+              "name": "Update Availability For One Date",
+              "description": "Mark the signed-in doctor available or unavailable on a date. Optional working hours define appointment slots for that date.",
+              "request": {
+                "method": "PATCH",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"date\": \"{{scheduleStartDate}}\",\n  \"available\": true,\n  \"workingStartTime\": \"09:00\",\n  \"workingEndTime\": \"15:00\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": "{{baseUrl}}/api/users/me/availability"
+              }
+            },
+            {
+              "name": "Consultation Workflow",
+              "description": "Doctor-only, hospital-scoped workflow. Start after accepting an appointment (status SCHEDULED). Save sections in order. Each successful response returns an ETag; use it in If-Match for the next write to prevent overwriting another edit.",
+              "item": [
+                {
+                  "name": "Start or Resume Consultation",
+                  "description": "Requires a doctor token and appointment assigned to that doctor with status SCHEDULED. Idempotently creates or returns the consultation.",
+                  "request": {
+                    "method": "POST",
+                    "header": [],
+                    "url": "{{baseUrl}}/api/appointments/{{appointmentId}}/consultation"
+                  },
+                  "event": [
+                    {
+                      "listen": "test",
+                      "script": {
+                        "exec": [
+                          "pm.test('Consultation started or resumed', function () { pm.response.to.have.status(200); const body=pm.response.json(); pm.environment.set('consultationId', body.id); pm.environment.set('consultationVersion', pm.response.headers.get('ETag') || String(body.version)); });"
+                        ],
+                        "type": "text/javascript"
+                      }
+                    }
+                  ]
+                },
+                {
+                  "name": "Get Consultation",
+                  "description": "Fetches current consultation data and refreshes the version used for optimistic concurrency.",
+                  "request": {
+                    "method": "GET",
+                    "header": [],
+                    "url": "{{baseUrl}}/api/consultations/{{consultationId}}"
+                  },
+                  "event": [
+                    {
+                      "listen": "test",
+                      "script": {
+                        "exec": [
+                          "pm.test('Consultation loaded', function () { pm.response.to.have.status(200); const body=pm.response.json(); pm.environment.set('consultationVersion', pm.response.headers.get('ETag') || String(body.version)); });"
+                        ],
+                        "type": "text/javascript"
+                      }
+                    }
+                  ]
+                },
+                {
+                  "name": "Save Diagnosis and Clinical Assessment",
+                  "description": "Step 1. Required: primaryDiagnosis, diagnosisType (SUSPECTED or CONFIRMED), severity (MILD, MODERATE, SEVERE, CRITICAL), symptoms. Optional: medicalHistoryContext, assessmentNotes. Upload reports through Upload Diagnostic Document.",
+                  "request": {
+                    "method": "PUT",
+                    "header": [
+                      {
+                        "key": "Content-Type",
+                        "value": "application/json"
+                      },
+                      {
+                        "key": "If-Match",
+                        "value": "{{consultationVersion}}"
+                      }
+                    ],
+                    "url": "{{baseUrl}}/api/consultations/{{consultationId}}/diagnosis",
+                    "body": {
+                      "options": {
+                        "raw": {
+                          "language": "json"
+                        }
+                      },
+                      "raw": "{\n  \"primaryDiagnosis\": \"General Consultation\",\n  \"diagnosisType\": \"CONFIRMED\",\n  \"severity\": \"MODERATE\",\n  \"symptoms\": \"{{consultationSymptoms}}\",\n  \"medicalHistoryContext\": \"{{medicalHistoryContext}}\",\n  \"assessmentNotes\": \"{{assessmentNotes}}\"\n}",
+                      "mode": "raw"
+                    }
+                  },
+                  "event": [
+                    {
+                      "listen": "test",
+                      "script": {
+                        "exec": [
+                          "pm.test('Diagnosis saved', function () { pm.response.to.have.status(200); const body=pm.response.json(); pm.environment.set('consultationVersion', pm.response.headers.get('ETag') || String(body.version)); });"
+                        ],
+                        "type": "text/javascript"
+                      }
+                    }
+                  ]
+                },
+                {
+                  "name": "Upload Diagnostic Document",
+                  "description": "Optional. Choose a PDF/JPEG/PNG/WEBP file in Postman form-data key file (maximum 5 MB). Requires current If-Match. The response adds document metadata under diagnosisData.documents.",
+                  "request": {
+                    "method": "POST",
+                    "header": [
+                      {
+                        "key": "If-Match",
+                        "value": "{{consultationVersion}}"
+                      }
+                    ],
+                    "url": "{{baseUrl}}/api/consultations/{{consultationId}}/documents",
+                    "body": {
+                      "mode": "formdata",
+                      "formdata": [
+                        {
+                          "src": [],
+                          "key": "file",
+                          "type": "file"
+                        }
+                      ]
+                    }
+                  },
+                  "event": [
+                    {
+                      "listen": "test",
+                      "script": {
+                        "exec": [
+                          "pm.test('Diagnostic document uploaded', function () { pm.response.to.have.status(200); const body=pm.response.json(); pm.environment.set('consultationVersion', pm.response.headers.get('ETag') || String(body.version)); const docs=(body.diagnosisData && body.diagnosisData.documents) || []; if(docs.length) pm.environment.set('documentId', docs[docs.length-1].id); });"
+                        ],
+                        "type": "text/javascript"
+                      }
+                    }
+                  ]
+                },
+                {
+                  "name": "Save Patient Evaluation",
+                  "description": "Step 2. Required: examinationNotes. Optional: generalAppearance, systemicFindings, additionalTests, vitals object. Vitals may include bloodPressureSystolic, bloodPressureDiastolic, pulseRate, temperatureC, respiratoryRate, oxygenSaturationPct, weightKg, heightCm, bmi.",
+                  "request": {
+                    "method": "PUT",
+                    "header": [
+                      {
+                        "key": "Content-Type",
+                        "value": "application/json"
+                      },
+                      {
+                        "key": "If-Match",
+                        "value": "{{consultationVersion}}"
+                      }
+                    ],
+                    "url": "{{baseUrl}}/api/consultations/{{consultationId}}/evaluation",
+                    "body": {
+                      "options": {
+                        "raw": {
+                          "language": "json"
+                        }
+                      },
+                      "raw": "{\n  \"generalAppearance\": \"Alert, oriented, in no acute distress\",\n  \"systemicFindings\": \"{{systemicFindings}}\",\n  \"examinationNotes\": \"{{examinationNotes}}\",\n  \"additionalTests\": \"{{additionalTests}}\",\n  \"vitals\": {\n    \"bloodPressureSystolic\": 120,\n    \"bloodPressureDiastolic\": 80,\n    \"pulseRate\": 76,\n    \"temperatureC\": 36.8,\n    \"respiratoryRate\": 18,\n    \"oxygenSaturationPct\": 99,\n    \"weightKg\": 70,\n    \"heightCm\": 172\n  }\n}",
+                      "mode": "raw"
+                    }
+                  },
+                  "event": [
+                    {
+                      "listen": "test",
+                      "script": {
+                        "exec": [
+                          "pm.test('Patient evaluation saved', function () { pm.response.to.have.status(200); const body=pm.response.json(); pm.environment.set('consultationVersion', pm.response.headers.get('ETag') || String(body.version)); });"
+                        ],
+                        "type": "text/javascript"
+                      }
+                    }
+                  ]
+                },
+                {
+                  "name": "Save Care Plan",
+                  "description": "Step 3. Required: treatmentSummary. Optional: medicationGuidance, lifestyleGuidance, followUpDays (nonnegative integer), followUpNotes, investigations array, warningSigns.",
+                  "request": {
+                    "method": "PUT",
+                    "header": [
+                      {
+                        "key": "Content-Type",
+                        "value": "application/json"
+                      },
+                      {
+                        "key": "If-Match",
+                        "value": "{{consultationVersion}}"
+                      }
+                    ],
+                    "url": "{{baseUrl}}/api/consultations/{{consultationId}}/care-plan",
+                    "body": {
+                      "options": {
+                        "raw": {
+                          "language": "json"
+                        }
+                      },
+                      "mode": "raw",
+                      "raw": "{\n  \"treatmentSummary\": \"{{treatmentSummary}}\",\n  \"medicationGuidance\": \"{{medicationGuidance}}\",\n  \"lifestyleGuidance\": \"{{lifestyleGuidance}}\",\n  \"followUpDays\": 7,\n  \"followUpNotes\": \"{{followUpNotes}}\",\n  \"investigations\": \"CBC\",\n  \"warningSigns\": \"{{warningSigns}}\"\n}"
+                    }
+                  },
+                  "event": [
+                    {
+                      "listen": "test",
+                      "script": {
+                        "exec": [
+                          {
+                            "key": "Content-Type",
+                            "value": "application/json"
+                          },
+                          {
+                            "key": "If-Match",
+                            "value": "{{consultationVersion}}"
+                          }
+                        ],
+                        "type": "text/javascript"
+                      }
+                    }
+                  ]
+                },
+                {
+                  "name": "Save Fees",
+                  "description": "Step 4. Required: consultationFee. Optional procedureCharges, facilityFee, discountAmount, taxAmount (default zero), paymentStatus (PENDING, PAID, PARTIALLY_PAID, WAIVED, REFUNDED), paymentChannel, billingRemarks. totalAmount is computed by the server.",
+                  "request": {
+                    "method": "PUT",
+                    "header": [
+                      {
+                        "key": "Content-Type",
+                        "value": "application/json"
+                      },
+                      {
+                        "key": "If-Match",
+                        "value": "{{consultationVersion}}"
+                      }
+                    ],
+                    "url": "{{baseUrl}}/api/consultations/{{consultationId}}/fees",
+                    "body": {
+                      "options": {
+                        "raw": {
+                          "language": "json"
+                        }
+                      },
+                      "raw": "{\n  \"consultationFee\": 500,\n  \"procedureCharges\": 0,\n  \"facilityFee\": 50,\n  \"discountAmount\": 0,\n  \"taxAmount\": 0,\n  \"paymentStatus\": \"PENDING\",\n  \"paymentChannel\": \"ONLINE\",\n  \"billingRemarks\": \"{{billingRemarks}}\"\n}",
+                      "mode": "raw"
+                    }
+                  },
+                  "event": [
+                    {
+                      "listen": "test",
+                      "script": {
+                        "exec": [
+                          "pm.test('Fees saved', function () { pm.response.to.have.status(200); const body=pm.response.json(); pm.environment.set('consultationVersion', pm.response.headers.get('ETag') || String(body.version)); });"
+                        ],
+                        "type": "text/javascript"
+                      }
+                    }
+                  ]
+                },
+                {
+                  "name": "Save Prescription",
+                  "description": "Step 5. prescriptionNotes is optional; medicines is an optional list. Each medicine requires medicineName, dosage, timing, duration; instructions is optional. An empty medicines list is allowed.",
+                  "request": {
+                    "method": "PUT",
+                    "header": [
+                      {
+                        "key": "Content-Type",
+                        "value": "application/json"
+                      },
+                      {
+                        "key": "If-Match",
+                        "value": "{{consultationVersion}}"
+                      }
+                    ],
+                    "url": "{{baseUrl}}/api/consultations/{{consultationId}}/prescription",
+                    "body": {
+                      "options": {
+                        "raw": {
+                          "language": "json"
+                        }
+                      },
+                      "raw": "{\n  \"prescriptionNotes\": \"{{prescriptionNotes}}\",\n  \"medicines\": [\n    {\n      \"medicineName\": \"{{medicineName}}\",\n      \"dosage\": \"1 tablet\",\n      \"timing\": \"Morning + Night\",\n      \"duration\": \"5 Days\",\n      \"instructions\": \"Take after food\"\n    }\n  ]\n}",
+                      "mode": "raw"
+                    }
+                  },
+                  "event": [
+                    {
+                      "listen": "test",
+                      "script": {
+                        "exec": [
+                          "pm.test('Prescription saved', function () { pm.response.to.have.status(200); const body=pm.response.json(); pm.environment.set('consultationVersion', pm.response.headers.get('ETag') || String(body.version)); });"
+                        ],
+                        "type": "text/javascript"
+                      }
+                    }
+                  ]
+                },
+                {
+                  "name": "Complete Consultation",
+                  "description": "Final action. All five sections must be valid and saved. Marks consultation and appointment COMPLETED. Requires current If-Match.",
+                  "request": {
+                    "method": "POST",
+                    "header": [
+                      {
+                        "key": "If-Match",
+                        "value": "{{consultationVersion}}"
+                      }
+                    ],
+                    "url": "{{baseUrl}}/api/consultations/{{consultationId}}/complete"
+                  },
+                  "event": [
+                    {
+                      "listen": "test",
+                      "script": {
+                        "exec": [
+                          "pm.test('Consultation completed', function () { pm.response.to.have.status(200); const body=pm.response.json(); pm.environment.set('consultationVersion', pm.response.headers.get('ETag') || String(body.version)); pm.expect(body.status).to.eql('COMPLETED'); });"
+                        ],
+                        "type": "text/javascript"
+                      }
+                    }
+                  ]
+                },
+                {
+                  "name": "Get Diagnostic Document Download Link",
+                  "description": "Returns a short-lived signed Cloudinary URL for an uploaded diagnostic document. Document access is restricted to the assigned doctor.",
+                  "request": {
+                    "method": "GET",
+                    "header": [],
+                    "url": "{{baseUrl}}/api/consultations/{{consultationId}}/documents/{{documentId}}/download"
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "Admin",
+          "description": "Hospital admins only. Run Authentication > Hospital Admin Login first; platform admin tokens are not authorized for these hospital-scoped requests.",
+          "auth": {
+            "type": "bearer",
+            "bearer": [
+              {
+                "key": "token",
+                "value": "{{adminToken}}",
+                "type": "string"
+              }
+            ]
+          },
+          "item": [
+            {
+              "name": "Check Doctor Availability By Date",
+              "description": "Admin checks whether a doctor in this hospital marked the selected date available.",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": "{{baseUrl}}/api/appointments/availability?doctorId={{doctorId}}&date={{scheduleStartDate}}"
+              }
+            },
+            {
+              "name": "List Available Doctors By Date",
+              "description": "Returns only enabled doctors in the admin's hospital who are marked available on availabilityDate. Set availabilityDate in the selected environment to any date from today onwards. If blank, the pre-request script uses today's local date.",
+              "event": [
+                {
+                  "listen": "prerequest",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "let date = pm.environment.get('availabilityDate');",
+                      "if (!date) {",
+                      "    const now = new Date();",
+                      "    date = new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 10);",
+                      "    pm.environment.set('availabilityDate', date);",
+                      "}"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": "{{baseUrl}}/api/admin/doctors/available?date={{availabilityDate}}"
+              }
+            },
+            {
+              "name": "Get Doctor Availability Calendar",
+              "description": "Gets a paginated availability calendar for the selected doctor. Set doctorId, availabilityPage, and availabilityPageSize.",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": "{{baseUrl}}/api/admin/doctors/{{doctorId}}/availability?page={{availabilityPage}}&size={{availabilityPageSize}}"
+              }
+            },
+            {
+              "name": "Get Doctor Availability For Date",
+              "description": "Returns whether the selected doctor is available on scheduleStartDate and the configured working hours. A date with no record is returned as unavailable.",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": "{{baseUrl}}/api/admin/doctors/{{doctorId}}/availability/{{scheduleStartDate}}"
+              }
+            },
+            {
+              "name": "Set Doctor Availability For Date",
+              "description": "Admin sets availability and optional working hours for scheduleStartDate. To make the doctor unavailable, set available to false.",
+              "request": {
+                "method": "PUT",
+                "header": [
+                  { "key": "Content-Type", "value": "application/json" }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"date\": \"{{scheduleStartDate}}\",\n  \"available\": true,\n  \"workingStartTime\": \"09:00\",\n  \"workingEndTime\": \"17:00\"\n}",
+                  "options": { "raw": { "language": "json" } }
+                },
+                "url": "{{baseUrl}}/api/admin/doctors/{{doctorId}}/availability"
+              }
+            },
+            {
+              "name": "Apply Doctor Leave",
+              "description": "After running List Available Doctors By Date, set doctorId to one of the returned doctor IDs. Applies leave for that doctor on availabilityDate only. The API rejects the request if the doctor is not available on that date.",
+              "event": [
+                {
+                  "listen": "prerequest",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "if (!pm.environment.get('availabilityDate')) { throw new Error('Set availabilityDate or run List Available Doctors By Date first.'); }",
+                      "if (!pm.environment.get('doctorId')) { throw new Error('Set doctorId to a doctor returned by List Available Doctors By Date.'); }"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [
+                  { "key": "Content-Type", "value": "application/json" }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"date\": \"{{availabilityDate}}\"\n}",
+                  "options": { "raw": { "language": "json" } }
+                },
+                "url": "{{baseUrl}}/api/admin/doctors/{{doctorId}}/leave"
+              }
+            },
+            {
+              "name": "Book Appointment For Patient",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('Admin appointment is created', function () {",
+                      "    pm.response.to.have.status(201);",
+                      "    const body = pm.response.json();",
+                      "    pm.environment.set('appointmentId', body.id);",
+                      "});"
+                    ]
+                  }
+                },
+                {
+                  "listen": "prerequest",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "const appointmentAt = pm.environment.get('appointmentAt');",
+                      "if (!appointmentAt) { throw new Error('Run Get Open Appointment Slots first to select a free slot.'); }"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"patientId\": {{userId}},\n  \"doctorId\": {{doctorId}},\n  \"nurseId\": {{nurseId}},\n  \"appointmentAt\": \"{{appointmentAt}}\",\n  \"reason\": \"Admin booked appointment\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": "{{baseUrl}}/api/appointments"
+              },
+              "description": "Books using appointmentAt saved by Get Open Appointment Slots. The doctor must be available on that date, and pending or scheduled appointments block overlapping slots."
+            },
+            {
+              "name": "Get All Appointments",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": "{{baseUrl}}/api/admin/appointments"
+              }
+            },
+            {
+              "name": "Get Appointments For Patient",
+              "description": "Set patientId to the selected patient's user ID (Authentication > Patient Login or Admin > Create User populates it when creating a patient).",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": "{{baseUrl}}/api/admin/appointments/patient/{{patientId}}"
+              }
+            },
+            {
+              "name": "Get Appointments For Doctor",
+              "description": "Uses doctorId populated by Authentication > Doctor Login.",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": "{{baseUrl}}/api/admin/appointments/doctor/{{doctorId}}"
+              }
+            }
+          ]
+        }
+      ]
     },
     {
-      "name": "Duplicate patient profile returns conflict",
-      "event": [
+      "name": "Patient Profile",
+      "description": "Patient profile operations. Run Patient Login first to populate userToken and userId.",
+      "auth": {
+        "type": "bearer",
+        "bearer": [
+          {
+            "key": "token",
+            "value": "{{userToken}}",
+            "type": "string"
+          }
+        ]
+      },
+      "item": [
         {
-          "listen": "test",
-          "script": {
-            "type": "text/javascript",
-            "exec": [
-              "pm.test('Duplicate profile creation returns 409', function () { pm.response.to.have.status(409); });"
-            ]
+          "name": "Create Own Profile",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Profile creation returns 201', function () {",
+                  "    pm.response.to.have.status(201);",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body.id).to.exist;",
+                  "    pm.environment.set('profileId', body.id);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"dateOfBirth\": \"1990-01-01\",\n  \"phoneNumber\": \"000-000-0000\",\n  \"address\": \"Postman Test Address\",\n  \"emergencyContactName\": \"Test Contact\",\n  \"emergencyContactPhone\": \"000-000-0001\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/profile"
+          }
+        },
+        {
+          "name": "Get Own Profile",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Own profile fetch returns 200', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "    pm.expect(String(pm.response.json().id)).to.eql(String(pm.environment.get('profileId')));",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/profile/{{userId}}"
+          }
+        },
+        {
+          "name": "Update Own Profile",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Own profile update returns updated data', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "    pm.expect(pm.response.json().phoneNumber).to.eql('000-000-0002');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"dateOfBirth\": \"1990-01-01\",\n  \"phoneNumber\": \"000-000-0002\",\n  \"address\": \"Updated Postman Test Address\",\n  \"emergencyContactName\": \"Updated Test Contact\",\n  \"emergencyContactPhone\": \"000-000-0003\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/profile/{{userId}}"
+          }
+        },
+        {
+          "name": "Reject Unauthenticated Profile Read",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Unauthenticated profile fetch returns 401', function () { pm.response.to.have.status(401); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/profile/{{userId}}"
+          }
+        },
+        {
+          "name": "Reject Reading Another User Profile",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.environment.set('otherUserId', String(Number(pm.environment.get('userId')) + 999999));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Reading another account profile returns 403', function () { pm.response.to.have.status(403); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/profile/{{otherUserId}}"
           }
         }
-      ],
-      "request": {
-        "method": "POST",
-        "header": [{ "key": "Content-Type", "value": "application/json" }],
-        "body": {
-          "mode": "raw",
-          "raw": "{\n  \"dateOfBirth\": \"1990-01-01\",\n  \"phoneNumber\": \"000-000-0000\"\n}",
-          "options": { "raw": { "language": "json" } }
-        },
-        "url": "{{baseUrl}}/api/patient/profile"
-      }
-    },
-    {
-      "name": "Register a second patient",
-      "event": [
-        {
-          "listen": "prerequest",
-          "script": {
-            "type": "text/javascript",
-            "exec": [
-              "pm.environment.set('otherTestEmail', 'postman.other.' + Date.now() + '@example.com');",
-              "pm.environment.set('otherTestPassword', 'PostmanOtherTestPass123!');"
-            ]
-          }
-        },
-        {
-          "listen": "test",
-          "script": {
-            "type": "text/javascript",
-            "exec": [
-              "pm.test('Second patient registration returns 201', function () { pm.response.to.have.status(201); });",
-              "pm.test('Second patient is assigned PATIENT role', function () {",
-              "    pm.expect(pm.response.json().role).to.eql('PATIENT');",
-              "});"
-            ]
-          }
-        }
-      ],
-      "request": {
-        "auth": { "type": "noauth" },
-        "method": "POST",
-        "header": [{ "key": "Content-Type", "value": "application/json" }],
-        "body": {
-          "mode": "raw",
-          "raw": "{\n  \"name\": \"Postman Other Test Patient\",\n  \"email\": \"{{otherTestEmail}}\",\n  \"password\": \"{{otherTestPassword}}\"\n}",
-          "options": { "raw": { "language": "json" } }
-        },
-        "url": "{{baseUrl}}/api/auth/register"
-      }
-    },
-    {
-      "name": "Login as second patient",
-      "event": [
-        {
-          "listen": "test",
-          "script": {
-            "type": "text/javascript",
-            "exec": [
-              "pm.test('Second patient login returns 200', function () { pm.response.to.have.status(200); });",
-              "pm.environment.set('otherPatientToken', pm.response.json().token);"
-            ]
-          }
-        }
-      ],
-      "request": {
-        "auth": { "type": "noauth" },
-        "method": "POST",
-        "header": [{ "key": "Content-Type", "value": "application/json" }],
-        "body": {
-          "mode": "raw",
-          "raw": "{\n  \"email\": \"{{otherTestEmail}}\",\n  \"password\": \"{{otherTestPassword}}\"\n}",
-          "options": { "raw": { "language": "json" } }
-        },
-        "url": "{{baseUrl}}/api/auth/login"
-      }
-    },
-    {
-      "name": "Second patient cannot see first patient's profile",
-      "event": [
-        {
-          "listen": "test",
-          "script": {
-            "type": "text/javascript",
-            "exec": [
-              "pm.test('Second patient receives 404 for their own missing profile', function () {",
-              "    pm.response.to.have.status(404);",
-              "    const body = pm.response.json();",
-              "    pm.expect(body.detail || body.message).to.eql('Patient profile not found');",
-              "    pm.expect(body.phoneNumber).to.be.undefined;",
-              "});"
-            ]
-          }
-        }
-      ],
-      "request": {
-        "auth": {
-          "type": "bearer",
-          "bearer": [{ "key": "token", "value": "{{otherPatientToken}}", "type": "string" }]
-        },
-        "method": "GET",
-        "header": [],
-        "url": "{{baseUrl}}/api/patient/profile"
-      }
+      ]
     }
   ]
 }

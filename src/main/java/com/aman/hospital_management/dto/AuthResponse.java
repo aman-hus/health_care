@@ -8,6 +8,9 @@ public class AuthResponse {
     private String name;
     private String email;
     private String role;
+    private Long hospitalId;
+    private String profileImageUrl;
+    private String mrnNumber;
 
 
     public AuthResponse(
@@ -15,7 +18,10 @@ public class AuthResponse {
             Long userId,
             String name,
             String email,
-            String role
+            String role,
+            Long hospitalId,
+            String profileImageUrl,
+            String mrnNumber
     ) {
         this.token = token;
         this.tokenType = "Bearer";
@@ -23,6 +29,9 @@ public class AuthResponse {
         this.name = name;
         this.email = email;
         this.role = role;
+        this.hospitalId = hospitalId;
+        this.profileImageUrl = profileImageUrl;
+        this.mrnNumber = mrnNumber;
     }
 
 
@@ -49,4 +58,8 @@ public class AuthResponse {
     public String getRole() {
         return role;
     }
+
+    public Long getHospitalId() { return hospitalId; }
+    public String getProfileImageUrl() { return profileImageUrl; }
+    public String getMrnNumber() { return mrnNumber; }
 }
