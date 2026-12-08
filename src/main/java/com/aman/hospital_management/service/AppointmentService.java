@@ -11,6 +11,7 @@ import com.aman.hospital_management.model.AppUser;
 import com.aman.hospital_management.model.Appointment;
 import com.aman.hospital_management.model.AppointmentStatus;
 import com.aman.hospital_management.model.Role;
+import com.aman.hospital_management.model.Availability;
 import com.aman.hospital_management.repository.AppointmentRepository;
 import com.aman.hospital_management.repository.ConsultationRepository;
 import com.aman.hospital_management.repository.UserRepository;
@@ -90,9 +91,10 @@ public class AppointmentService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Availability date must be today or in the future.");
         }
         userById(doctorId, Role.DOCTOR);
-        boolean available = isDoctorAvailableOnDate(doctorId, date);
+        Availability available = getDoctorAvailabilityOnDate(doctorId, date);
         return new DoctorDateAvailabilityResponse(doctorId, date, available,
-                available ? "Doctor is available on this date."
+                available == Availability.TRUE ? "Doctor is available on this date."
+                        : available == Availability.PENDING ? "Doctor availability is pending admin approval."
                         : "Doctor has not marked this date as available.");
     }
 
@@ -102,7 +104,7 @@ public class AppointmentService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Availability date must be today or in the future.");
         }
         Long hospitalId = HospitalContext.requireHospitalId();
-        return doctorAvailabilityRepository.findByHospital_IdAndDateAndAvailableTrue(hospitalId, date).stream()
+        return doctorAvailabilityRepository.findByHospital_IdAndDateAndAvailable(hospitalId, date, Availability.TRUE).stream()
                 .map(availability -> availability.getDoctor())
                 .filter(AppUser::isEnabled)
                 .filter(doctor -> membershipRepository.findByHospital_IdAndUser_IdAndEnabledTrue(hospitalId, doctor.getId())
@@ -119,7 +121,7 @@ public class AppointmentService {
         userById(doctorId, Role.DOCTOR);
         var availability = doctorAvailabilityRepository.findByHospital_IdAndDoctor_IdAndDate(
                 HospitalContext.requireHospitalId(), doctorId, date).orElse(null);
-        if (availability == null || !availability.isAvailable()
+        if (availability == null || availability.getAvailable() != Availability.TRUE
                 || availability.getWorkingStartTime() == null || availability.getWorkingEndTime() == null) {
             return List.of();
         }
@@ -152,7 +154,7 @@ public class AppointmentService {
         Long hospitalId = HospitalContext.requireHospitalId();
         var result = doctorAvailabilityRepository.findByHospital_IdAndDoctor_Id(hospitalId, doctorId, pageable);
         var dates = result.getContent().stream()
-                .map(day -> new DoctorAvailabilityDayResponse(day.getDate(), day.isAvailable(),
+                .map(day -> new DoctorAvailabilityDayResponse(day.getDate(), day.getAvailable(),
                         day.getWorkingStartTime(), day.getWorkingEndTime()))
                 .toList();
         return new DoctorAvailabilityPageResponse(doctorId, dates, result.getNumber(), result.getSize(),
@@ -254,7 +256,7 @@ public class AppointmentService {
     private void ensureSlotAvailable(AppUser doctor, LocalDateTime appointmentAt, Long ignoredAppointmentId) {
         var availability = doctorAvailabilityRepository.findByHospital_IdAndDoctor_IdAndDate(
                 HospitalContext.requireHospitalId(), doctor.getId(), appointmentAt.toLocalDate()).orElse(null);
-        if (availability == null || !availability.isAvailable())
+        if (availability == null || availability.getAvailable() != Availability.TRUE)
             throw new ResponseStatusException(HttpStatus.CONFLICT, "This doctor is not marked available on this date.");
         if (availability.getWorkingStartTime() == null || availability.getWorkingEndTime() == null) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "This doctor's working hours are not configured for this date.");
@@ -283,11 +285,11 @@ public class AppointmentService {
         if (occupied) throw new ResponseStatusException(HttpStatus.CONFLICT, "This appointment slot is already booked.");
     }
 
-    private boolean isDoctorAvailableOnDate(Long doctorId, LocalDate date) {
+    private Availability getDoctorAvailabilityOnDate(Long doctorId, LocalDate date) {
         return doctorAvailabilityRepository.findByHospital_IdAndDoctor_IdAndDate(
                 HospitalContext.requireHospitalId(), doctorId, date)
-                .map(com.aman.hospital_management.model.DoctorAvailability::isAvailable)
-                .orElse(false);
+                .map(com.aman.hospital_management.model.DoctorAvailability::getAvailable)
+                .orElse(Availability.FALSE);
     }
 
     private Appointment appointmentForDoctor(String email, Role callerRole, Long appointmentId) {

@@ -4,6 +4,7 @@ import com.aman.hospital_management.dto.DoctorAvailabilityPageResponse;
 import com.aman.hospital_management.dto.DoctorAvailabilityRequest;
 import com.aman.hospital_management.dto.DoctorDateAvailabilityResponse;
 import com.aman.hospital_management.dto.DoctorLeaveRequest;
+import com.aman.hospital_management.dto.DoctorLeaveRequestResponse;
 import com.aman.hospital_management.dto.AvailableDoctorResponse;
 import com.aman.hospital_management.service.AppointmentService;
 import com.aman.hospital_management.service.UserDirectoryService;
@@ -59,5 +60,20 @@ public class AdminDoctorController {
     public Map<String, Object> applyLeave(@PathVariable Long doctorId,
             @Valid @RequestBody DoctorLeaveRequest request) {
         return userDirectoryService.applyDoctorLeave(doctorId, request.date());
+    }
+
+    @PostMapping("/{doctorId}/leave/{date}/approve")
+    public Map<String, Object> approveLeave(@PathVariable Long doctorId, @PathVariable LocalDate date) {
+        return userDirectoryService.decideDoctorLeave(doctorId, date, true);
+    }
+
+    @GetMapping("/leave/pending")
+    public List<DoctorLeaveRequestResponse> getPendingLeaves() {
+        return userDirectoryService.getPendingDoctorLeaves();
+    }
+
+    @PostMapping("/{doctorId}/leave/{date}/reject")
+    public Map<String, Object> rejectLeave(@PathVariable Long doctorId, @PathVariable LocalDate date) {
+        return userDirectoryService.decideDoctorLeave(doctorId, date, false);
     }
 }

@@ -1,6 +1,7 @@
 package com.aman.hospital_management.repository;
 
 import com.aman.hospital_management.model.DoctorAvailability;
+import com.aman.hospital_management.model.Availability;
 import java.time.LocalDate;
 import java.util.Optional;
 import java.util.List;
@@ -12,5 +13,7 @@ public interface DoctorAvailabilityRepository extends JpaRepository<DoctorAvaila
     Optional<DoctorAvailability> findByHospital_IdAndDoctor_IdAndDate(Long hospitalId, Long doctorId, LocalDate date);
     List<DoctorAvailability> findByHospital_IdAndDoctor_IdAndDateBetween(Long hospitalId, Long doctorId, LocalDate start, LocalDate end);
     Page<DoctorAvailability> findByHospital_IdAndDoctor_Id(Long hospitalId, Long doctorId, Pageable pageable);
-    List<DoctorAvailability> findByHospital_IdAndDateAndAvailableTrue(Long hospitalId, LocalDate date);
+    List<DoctorAvailability> findByHospital_IdAndDateAndAvailable(Long hospitalId, LocalDate date, Availability available);
+    List<DoctorAvailability> findByHospital_IdAndDoctor_IdAndAvailable(Long hospitalId, Long doctorId, Availability available);
+    List<DoctorAvailability> findByHospital_IdAndAvailableOrderByDateAsc(Long hospitalId, Availability available);
 }
