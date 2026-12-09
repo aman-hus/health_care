@@ -206,16 +206,16 @@ public class AppointmentService {
     }
 
     @Transactional
-    public AppointmentResponse reject(String email, Role callerRole, Long appointmentId) {
+    public AppointmentResponse reject(String email, Role callerRole, Long appointmentId, String remark) {
         Appointment appointment = appointmentForDoctor(email, callerRole, appointmentId);
         requirePending(appointment);
-        appointment.reject();
+        appointment.reject(remark.trim());
         return AppointmentResponse.from(appointment);
     }
 
     @Transactional
     public AppointmentResponse reschedule(String email, Role callerRole, Long appointmentId,
-                                          LocalDateTime appointmentAt) {
+                                          LocalDateTime appointmentAt, String remark) {
         if (callerRole != Role.PATIENT && callerRole != Role.DOCTOR) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN,
                     "Only the appointment's patient or doctor can reschedule it.");
@@ -244,7 +244,7 @@ public class AppointmentService {
                     "An appointment with a consultation cannot be rescheduled.");
         }
         ensureSlotAvailable(appointment.getDoctor(), appointmentAt, appointment.getId());
-        appointment.reschedule(appointmentAt);
+        appointment.reschedule(appointmentAt, remark.trim());
         Appointment updatedAppointment = appointmentRepository.saveAndFlush(appointment);
         return AppointmentResponse.from(updatedAppointment);
     }

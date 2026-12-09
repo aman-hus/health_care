@@ -1013,7 +1013,7 @@
             },
             {
               "name": "Reschedule My Appointment",
-              "description": "Reschedules to an open appointment slot. First run the doctor's availability slot lookup for the target date; it saves the selected slot start in appointmentAt.",
+              "description": "Reschedules to an open appointment slot. Include a remark explaining the reason for the change. First run the doctor's availability slot lookup for the target date; it saves the selected slot start in appointmentAt.",
               "request": {
                 "method": "PATCH",
                 "header": [
@@ -1024,7 +1024,7 @@
                 ],
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n  \"appointmentAt\": \"{{appointmentAt}}\"\n}",
+                  "raw": "{\n  \"appointmentAt\": \"{{appointmentAt}}\",\n  \"remark\": \"Need to change my appointment time\"\n}",
                   "options": {
                     "raw": {
                       "language": "json"
@@ -1253,13 +1253,27 @@
               ],
               "request": {
                 "method": "POST",
-                "header": [],
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"remark\": \"Unable to attend\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
                 "url": "{{baseUrl}}/api/appointments/{{appointmentId}}/reject"
               }
             },
             {
               "name": "Reschedule Assigned Appointment",
-              "description": "Reschedules to an open appointment slot. First run the doctor's availability slot lookup for the target date; it saves the selected slot start in appointmentAt.",
+              "description": "Reschedules to an open appointment slot. Include a remark explaining the reason for the change. First run the doctor's availability slot lookup for the target date; it saves the selected slot start in appointmentAt.",
               "event": [
                 {
                   "listen": "test",
@@ -1286,7 +1300,7 @@
                 ],
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n  \"appointmentAt\": \"{{appointmentAt}}\"\n}",
+                  "raw": "{\n  \"appointmentAt\": \"{{appointmentAt}}\",\n  \"remark\": \"Need to change my appointment time\"\n}",
                   "options": {
                     "raw": {
                       "language": "json"

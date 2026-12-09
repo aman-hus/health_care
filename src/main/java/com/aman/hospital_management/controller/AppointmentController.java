@@ -3,6 +3,7 @@ package com.aman.hospital_management.controller;
 import com.aman.hospital_management.dto.AppointmentRequest;
 import com.aman.hospital_management.dto.AppointmentResponse;
 import com.aman.hospital_management.dto.RescheduleAppointmentRequest;
+import com.aman.hospital_management.dto.AppointmentRemarkRequest;
 import com.aman.hospital_management.dto.DoctorDateAvailabilityResponse;
 import com.aman.hospital_management.dto.AvailableDoctorResponse;
 import com.aman.hospital_management.dto.DoctorTimeSlotResponse;
@@ -79,15 +80,17 @@ public class AppointmentController {
     }
 
     @PostMapping("/{appointmentId}/reject")
-    public AppointmentResponse reject(Authentication authentication, @PathVariable Long appointmentId) {
-        return appointmentService.reject(authentication.getName(), currentRole(authentication), appointmentId);
+    public AppointmentResponse reject(Authentication authentication, @PathVariable Long appointmentId,
+                                      @Valid @RequestBody AppointmentRemarkRequest request) {
+        return appointmentService.reject(authentication.getName(), currentRole(authentication),
+                appointmentId, request.remark());
     }
 
     @PatchMapping("/{appointmentId}/reschedule")
     public AppointmentResponse reschedule(Authentication authentication, @PathVariable Long appointmentId,
                                           @Valid @RequestBody RescheduleAppointmentRequest request) {
         return appointmentService.reschedule(authentication.getName(), currentRole(authentication),
-                appointmentId, request.appointmentAt());
+                appointmentId, request.appointmentAt(), request.remark());
     }
 
     private Role currentRole(Authentication authentication) {
