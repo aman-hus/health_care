@@ -16,4 +16,10 @@ public interface DoctorAvailabilityRepository extends JpaRepository<DoctorAvaila
     List<DoctorAvailability> findByHospital_IdAndDateAndAvailable(Long hospitalId, LocalDate date, Availability available);
     List<DoctorAvailability> findByHospital_IdAndDoctor_IdAndAvailable(Long hospitalId, Long doctorId, Availability available);
     List<DoctorAvailability> findByHospital_IdAndAvailableOrderByDateAsc(Long hospitalId, Availability available);
+    Page<DoctorAvailability> findByHospital_IdAndDoctor_IdAndAvailable(
+            Long hospitalId,
+            Long doctorId,
+            Availability available,
+            Pageable pageable
+    );
 }

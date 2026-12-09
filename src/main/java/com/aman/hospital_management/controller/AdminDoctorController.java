@@ -76,4 +76,15 @@ public class AdminDoctorController {
     public Map<String, Object> rejectLeave(@PathVariable Long doctorId, @PathVariable LocalDate date) {
         return userDirectoryService.decideDoctorLeave(doctorId, date, false);
     }
+
+    @GetMapping("/leave/approved")
+    public List<DoctorLeaveRequestResponse> getApprovedLeaves() {
+        return userDirectoryService.getApprovedDoctorLeaves();
+    }
+
+    @GetMapping("/leave/rejected")
+    public List<DoctorLeaveRequestResponse> getRejectedLeaves() {
+        return userDirectoryService.getRejectedDoctorLeaves();
+    }
+
 }
