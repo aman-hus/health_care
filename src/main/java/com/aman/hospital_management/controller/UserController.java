@@ -51,7 +51,7 @@ public class UserController {
     @ResponseStatus(HttpStatus.CREATED)
     public java.util.Map<String, Object> applyMyLeave(Authentication authentication,
             @Valid @RequestBody DoctorLeaveRequest request) {
-        return userDirectoryService.applyMyDoctorLeave(authentication.getName(), request.date());
+        return userDirectoryService.applyMyDoctorLeave(authentication.getName(), request.date(), request.remark());
     }
 
     @GetMapping("/me/availability")

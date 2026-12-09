@@ -159,13 +159,13 @@ public class UserDirectoryService {
     }
 
     @Transactional
-    public Map<String, Object> applyDoctorLeave(Long doctorId, LocalDate date) {
+    public Map<String, Object> applyDoctorLeave(Long doctorId, LocalDate date, String remark) {
         var doctor = doctorInCurrentHospital(doctorId);
-        return submitLeaveRequest(doctor, date);
+        return submitLeaveRequest(doctor, date, remark);
     }
 
     @Transactional
-    public Map<String, Object> applyMyDoctorLeave(String email, LocalDate date) {
+    public Map<String, Object> applyMyDoctorLeave(String email, LocalDate date, String remark) {
         var doctor = userRepository.findByEmail(email)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "User not found."));
         var membership = membershipRepository.findByHospital_IdAndUser_IdAndEnabledTrue(
@@ -174,7 +174,7 @@ public class UserDirectoryService {
         if (membership.getRole() != com.aman.hospital_management.model.Role.DOCTOR) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only doctors can apply for leave.");
         }
-        return submitLeaveRequest(doctor, date);
+        return submitLeaveRequest(doctor, date, remark);
     }
 
     @Transactional
@@ -190,6 +190,7 @@ public class UserDirectoryService {
         availability.setAvailable(result);
         doctorAvailabilityRepository.save(availability);
         return Map.of("doctorId", doctorId, "date", date, "available", result,
+                "remark", availability.getLeaveRemark(),
                 "message", approve ? "Doctor leave approved." : "Doctor leave rejected.");
     }
 
@@ -198,11 +199,12 @@ public class UserDirectoryService {
         return doctorAvailabilityRepository.findByHospital_IdAndAvailableOrderByDateAsc(
                         HospitalContext.requireHospitalId(), Availability.PENDING).stream()
                 .map(day -> new DoctorLeaveRequestResponse(day.getDoctor().getId(), day.getDoctor().getName(),
-                        day.getDate(), day.getAvailable()))
+                        day.getDate(), day.getAvailable(), day.getLeaveRemark()))
                 .toList();
     }
 
-    private Map<String, Object> submitLeaveRequest(com.aman.hospital_management.model.AppUser doctor, LocalDate date) {
+    private Map<String, Object> submitLeaveRequest(com.aman.hospital_management.model.AppUser doctor, LocalDate date,
+                                                   String remark) {
         LocalDate today = LocalDate.now();
         if (date == null || date.isBefore(today)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Leave date must be today or a future date.");
@@ -216,8 +218,10 @@ public class UserDirectoryService {
                     "Doctor is not marked available on this date; leave can only be applied to an available doctor.");
         }
         availability.setAvailable(Availability.PENDING);
+        availability.setLeaveRemark(remark.trim());
         doctorAvailabilityRepository.save(availability);
         return Map.of("doctorId", doctor.getId(), "date", date, "available", Availability.PENDING,
+                "remark", availability.getLeaveRemark(),
                 "message", "Doctor leave request submitted for admin approval.");
     }
 
