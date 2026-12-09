@@ -2,6 +2,7 @@ package com.aman.hospital_management.service;
 
 import com.aman.hospital_management.dto.UserDirectoryResponse;
 import com.aman.hospital_management.model.Availability;
+import com.aman.hospital_management.model.Role;
 import com.aman.hospital_management.repository.HospitalMembershipRepository;
 import com.aman.hospital_management.repository.UserRepository;
 import com.aman.hospital_management.repository.DoctorAvailabilityRepository;
@@ -98,6 +99,70 @@ public class UserDirectoryService {
                 .toList();
         return new DoctorAvailabilityPageResponse(doctor.getId(), dates, result.getNumber(), result.getSize(),
                 result.getTotalElements(), result.getTotalPages());
+    }
+
+    private DoctorAvailabilityPageResponse getMyAvailabilityByStatus(
+            String email,
+            Availability status,
+            Pageable pageable
+    ) {
+        var doctor = userRepository.findByEmail(email)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND, "User not found"));
+
+        Long hospitalId = HospitalContext.requireHospitalId();
+
+        var membership = membershipRepository
+                .findByHospital_IdAndUser_IdAndEnabledTrue(hospitalId, doctor.getId())
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND, "User not found in this hospital."));
+
+        if (membership.getRole() != Role.DOCTOR) {
+            throw new ResponseStatusException(
+                    HttpStatus.FORBIDDEN,
+                    "Only doctors can view their own availability.");
+        }
+
+        var result = doctorAvailabilityRepository
+                .findByHospital_IdAndDoctor_IdAndAvailable(
+                        hospitalId, doctor.getId(), status, pageable);
+
+        var dates = result.getContent().stream()
+                .map(day -> new DoctorAvailabilityDayResponse(
+                        day.getDate(),
+                        day.getAvailable(),
+                        day.getWorkingStartTime(),
+                        day.getWorkingEndTime()))
+                .toList();
+
+        return new DoctorAvailabilityPageResponse(
+                doctor.getId(),
+                dates,
+                result.getNumber(),
+                result.getSize(),
+                result.getTotalElements(),
+                result.getTotalPages());
+    }
+
+    @Transactional(readOnly = true)
+    public DoctorAvailabilityPageResponse getMyAvailabilityPending(
+            String email, Pageable pageable) {
+
+        return getMyAvailabilityByStatus(email, Availability.PENDING, pageable);
+    }
+
+    @Transactional(readOnly = true)
+    public DoctorAvailabilityPageResponse getMyAvailabilityApproved(
+            String email, Pageable pageable) {
+
+        return getMyAvailabilityByStatus(email, Availability.FALSE, pageable);
+    }
+
+    @Transactional(readOnly = true)
+    public DoctorAvailabilityPageResponse getMyAvailabilityRejected(
+            String email, Pageable pageable) {
+
+        return getMyAvailabilityByStatus(email, Availability.TRUE, pageable);
     }
 
     @Transactional(readOnly = true)
@@ -198,6 +263,24 @@ public class UserDirectoryService {
     public List<DoctorLeaveRequestResponse> getPendingDoctorLeaves() {
         return doctorAvailabilityRepository.findByHospital_IdAndAvailableOrderByDateAsc(
                         HospitalContext.requireHospitalId(), Availability.PENDING).stream()
+                .map(day -> new DoctorLeaveRequestResponse(day.getDoctor().getId(), day.getDoctor().getName(),
+                        day.getDate(), day.getAvailable(), day.getLeaveRemark()))
+                .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public List<DoctorLeaveRequestResponse> getApprovedDoctorLeaves() {
+        return doctorAvailabilityRepository.findByHospital_IdAndAvailableOrderByDateAsc(
+                        HospitalContext.requireHospitalId(), Availability.FALSE).stream()
+                .map(day -> new DoctorLeaveRequestResponse(day.getDoctor().getId(), day.getDoctor().getName(),
+                        day.getDate(), day.getAvailable(), day.getLeaveRemark()))
+                .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public List<DoctorLeaveRequestResponse> getRejectedDoctorLeaves() {
+        return doctorAvailabilityRepository.findByHospital_IdAndAvailableOrderByDateAsc(
+                        HospitalContext.requireHospitalId(), Availability.TRUE).stream()
                 .map(day -> new DoctorLeaveRequestResponse(day.getDoctor().getId(), day.getDoctor().getName(),
                         day.getDate(), day.getAvailable(), day.getLeaveRemark()))
                 .toList();

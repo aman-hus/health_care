@@ -9,17 +9,9 @@ import com.aman.hospital_management.dto.DoctorAvailabilityPageResponse;
 import com.aman.hospital_management.dto.DoctorLeaveRequest;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
-import org.springframework.web.bind.annotation.PatchMapping;
-import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.ResponseStatus;
-import org.springframework.web.bind.annotation.PutMapping;
-import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.*;
 import com.aman.hospital_management.service.UserDirectoryService;
 import lombok.RequiredArgsConstructor;
-import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.PathVariable;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RestController;
 import org.springframework.security.core.Authentication;
 
 import java.util.List;
@@ -63,6 +55,57 @@ public class UserController {
                     "page must be 0 or greater and size must be between 1 and 100.");
         }
         return userDirectoryService.getMyAvailability(authentication.getName(),
+                PageRequest.of(page, size, Sort.by(Sort.Direction.ASC, "date")));
+    }
+
+    @GetMapping("/me/availability/pending")
+    public DoctorAvailabilityPageResponse getMyAvailabilityPending(
+            Authentication authentication,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size) {
+
+        if (page < 0 || size < 1 || size > 100) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "page must be 0 or greater and size must be between 1 and 100.");
+        }
+
+        return userDirectoryService.getMyAvailabilityPending(
+                authentication.getName(),
+                PageRequest.of(page, size, Sort.by(Sort.Direction.ASC, "date")));
+    }
+
+    @GetMapping("/me/availability/approved")
+    public DoctorAvailabilityPageResponse getMyAvailabilityApproved(
+            Authentication authentication,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size) {
+
+        if (page < 0 || size < 1 || size > 100) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "page must be 0 or greater and size must be between 1 and 100.");
+        }
+
+        return userDirectoryService.getMyAvailabilityApproved(
+                authentication.getName(),
+                PageRequest.of(page, size, Sort.by(Sort.Direction.ASC, "date")));
+    }
+
+    @GetMapping("/me/availability/rejected")
+    public DoctorAvailabilityPageResponse getMyAvailabilityRejected(
+            Authentication authentication,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size) {
+
+        if (page < 0 || size < 1 || size > 100) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "page must be 0 or greater and size must be between 1 and 100.");
+        }
+
+        return userDirectoryService.getMyAvailabilityRejected(
+                authentication.getName(),
                 PageRequest.of(page, size, Sort.by(Sort.Direction.ASC, "date")));
     }
 
