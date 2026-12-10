@@ -8,5 +8,6 @@ public record DoctorAvailabilityDayResponse(
         LocalDate date,
         Availability available,
         LocalTime workingStartTime,
-        LocalTime workingEndTime
+        LocalTime workingEndTime,
+        String remark
 ) { }

@@ -95,7 +95,7 @@ public class UserDirectoryService {
         var result = doctorAvailabilityRepository.findByHospital_IdAndDoctor_Id(hospitalId, doctor.getId(), pageable);
         var dates = result.getContent().stream()
                 .map(day -> new DoctorAvailabilityDayResponse(day.getDate(), day.getAvailable(),
-                        day.getWorkingStartTime(), day.getWorkingEndTime()))
+                        day.getWorkingStartTime(), day.getWorkingEndTime(), day.getLeaveRemark()))
                 .toList();
         return new DoctorAvailabilityPageResponse(doctor.getId(), dates, result.getNumber(), result.getSize(),
                 result.getTotalElements(), result.getTotalPages());
@@ -124,7 +124,7 @@ public class UserDirectoryService {
         }
 
         var result = doctorAvailabilityRepository
-                .findByHospital_IdAndDoctor_IdAndAvailable(
+                .findByHospital_IdAndDoctor_IdAndAvailableAndLeaveRemarkIsNotNull(
                         hospitalId, doctor.getId(), status, pageable);
 
         var dates = result.getContent().stream()
@@ -132,7 +132,8 @@ public class UserDirectoryService {
                         day.getDate(),
                         day.getAvailable(),
                         day.getWorkingStartTime(),
-                        day.getWorkingEndTime()))
+                        day.getWorkingEndTime(),
+                        day.getLeaveRemark()))
                 .toList();
 
         return new DoctorAvailabilityPageResponse(
@@ -172,7 +173,7 @@ public class UserDirectoryService {
         var result = doctorAvailabilityRepository.findByHospital_IdAndDoctor_Id(hospitalId, doctor.getId(), pageable);
         var dates = result.getContent().stream()
                 .map(day -> new DoctorAvailabilityDayResponse(day.getDate(), day.getAvailable(),
-                        day.getWorkingStartTime(), day.getWorkingEndTime()))
+                        day.getWorkingStartTime(), day.getWorkingEndTime(), day.getLeaveRemark()))
                 .toList();
         return new DoctorAvailabilityPageResponse(doctor.getId(), dates, result.getNumber(), result.getSize(),
                 result.getTotalElements(), result.getTotalPages());
@@ -187,9 +188,9 @@ public class UserDirectoryService {
         var availability = doctorAvailabilityRepository.findByHospital_IdAndDoctor_IdAndDate(
                 HospitalContext.requireHospitalId(), doctorId, date).orElse(null);
         return availability == null
-                ? new DoctorAvailabilityDayResponse(date, Availability.FALSE, null, null)
+                ? new DoctorAvailabilityDayResponse(date, Availability.FALSE, null, null, null)
                 : new DoctorAvailabilityDayResponse(date, availability.getAvailable(),
-                        availability.getWorkingStartTime(), availability.getWorkingEndTime());
+                        availability.getWorkingStartTime(), availability.getWorkingEndTime(), availability.getLeaveRemark());
     }
 
     @Transactional
