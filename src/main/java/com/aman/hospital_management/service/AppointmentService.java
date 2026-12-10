@@ -155,7 +155,7 @@ public class AppointmentService {
         var result = doctorAvailabilityRepository.findByHospital_IdAndDoctor_Id(hospitalId, doctorId, pageable);
         var dates = result.getContent().stream()
                 .map(day -> new DoctorAvailabilityDayResponse(day.getDate(), day.getAvailable(),
-                        day.getWorkingStartTime(), day.getWorkingEndTime()))
+                        day.getWorkingStartTime(), day.getWorkingEndTime(), day.getLeaveRemark()))
                 .toList();
         return new DoctorAvailabilityPageResponse(doctorId, dates, result.getNumber(), result.getSize(),
                 result.getTotalElements(), result.getTotalPages());

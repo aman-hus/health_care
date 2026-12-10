@@ -22,4 +22,10 @@ public interface DoctorAvailabilityRepository extends JpaRepository<DoctorAvaila
             Availability available,
             Pageable pageable
     );
+    Page<DoctorAvailability> findByHospital_IdAndDoctor_IdAndAvailableAndLeaveRemarkIsNotNull(
+            Long hospitalId,
+            Long doctorId,
+            Availability available,
+            Pageable pageable
+    );
 }
