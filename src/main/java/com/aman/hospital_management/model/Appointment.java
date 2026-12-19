@@ -37,6 +37,9 @@ public class Appointment {
     @Column(length = 1000)
     private String reason;
 
+    @Column(name = "action_remark", length = 1000)
+    private String actionRemark;
+
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)
     private AppointmentStatus status = AppointmentStatus.PENDING;
@@ -65,11 +68,19 @@ public class Appointment {
     public AppUser getDoctor() { return doctor; }
     public AppUser getNurse() { return nurse; }
     public LocalDateTime getAppointmentAt() { return appointmentAt; }
-    public void reschedule(LocalDateTime appointmentAt) { this.appointmentAt = appointmentAt; }
+    public void reschedule(LocalDateTime appointmentAt, String remark) {
+        this.appointmentAt = appointmentAt;
+        this.actionRemark = remark;
+    }
+    public void setActionRemark(String actionRemark) { this.actionRemark = actionRemark; }
+    public String getActionRemark() { return actionRemark; }
     public String getReason() { return reason; }
     public AppointmentStatus getStatus() { return status; }
     public void accept() { this.status = AppointmentStatus.SCHEDULED; }
-    public void reject() { this.status = AppointmentStatus.REJECTED; }
+    public void reject(String remark) {
+        this.status = AppointmentStatus.REJECTED;
+        this.actionRemark = remark;
+    }
     public void complete() { this.status = AppointmentStatus.COMPLETED; }
     public LocalDateTime getCreatedAt() { return createdAt; }
 }

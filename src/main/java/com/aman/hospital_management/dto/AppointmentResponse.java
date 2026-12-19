@@ -16,6 +16,7 @@ public record AppointmentResponse(
         LocalDateTime appointmentAt,
         AppointmentStatus status,
         String reason,
+        String remark,
         LocalDateTime createdAt
 ) {
     public static AppointmentResponse from(Appointment appointment) {
@@ -24,7 +25,8 @@ public record AppointmentResponse(
                 appointment.getDoctor().getId(), appointment.getDoctor().getName(),
                 appointment.getNurse() == null ? null : appointment.getNurse().getId(),
                 appointment.getNurse() == null ? null : appointment.getNurse().getName(),
-                appointment.getAppointmentAt(), appointment.getStatus(), appointment.getReason(), appointment.getCreatedAt()
+                appointment.getAppointmentAt(), appointment.getStatus(), appointment.getReason(),
+                appointment.getActionRemark(), appointment.getCreatedAt()
         );
     }
 }
