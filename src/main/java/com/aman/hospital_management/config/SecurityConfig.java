@@ -150,6 +150,8 @@ public class SecurityConfig {
                 )
 
                 .authorizeHttpRequests(auth -> auth
+                        .requestMatchers(HttpMethod.POST, "/api/payments/razorpay/webhook").permitAll()
+                        .requestMatchers("/api/admin/bills", "/api/admin/bills/**").hasRole("ADMIN")
                         .requestMatchers(HttpMethod.POST, "/api/auth/logout").authenticated()
                         .requestMatchers(HttpMethod.POST, "/api/admin/hospitals").hasRole("PLATFORM_ADMIN")
                         .requestMatchers(HttpMethod.GET, "/api/admin/hospitals").hasAnyRole("ADMIN", "PLATFORM_ADMIN")

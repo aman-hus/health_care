@@ -36,6 +36,7 @@ public class ConsultationService {
     private final AppointmentRepository appointmentRepository;
     private final ConsultationRepository consultationRepository;
     private final FileService fileService;
+    private final BillingService billingService;
 
     @Transactional
     public ConsultationResponse startOrResume(String email, Role callerRole, Long appointmentId) {
@@ -148,12 +149,16 @@ public class ConsultationService {
         requireAssignedDoctor(consultation, email);
         if (consultation.getVersion() != expectedVersion) throw versionConflict();
         requireAllSectionsSaved(consultation);
-        if (consultation.getStatus() == ConsultationStatus.COMPLETED) return ConsultationResponse.from(consultation);
+        if (consultation.getStatus() == ConsultationStatus.COMPLETED) {
+            billingService.ensureBillForCompleted(consultation);
+            return ConsultationResponse.from(consultation);
+        }
 
         try {
             consultation.complete();
             consultation.getAppointment().complete();
             consultationRepository.saveAndFlush(consultation);
+            billingService.ensureBillForCompleted(consultation);
             return ConsultationResponse.from(consultation);
         } catch (OptimisticLockingFailureException ex) {
             throw versionConflict(ex);

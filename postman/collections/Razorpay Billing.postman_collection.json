@@ -1,0 +1,54 @@
+{
+  "info": {
+    "name": "Razorpay Billing",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "bearer",
+    "bearer": [{ "key": "token", "value": "{{adminToken}}", "type": "string" }]
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:8080" },
+    { "key": "adminToken", "value": "" },
+    { "key": "consultationId", "value": "" },
+    { "key": "billId", "value": "" }
+  ],
+  "item": [
+    {
+      "name": "Create bill",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "url": "{{baseUrl}}/api/admin/bills",
+        "body": { "mode": "raw", "raw": "{\"consultationId\": {{consultationId}}}" }
+      },
+      "event": [{ "listen": "test", "script": { "exec": [
+        "if (pm.response.code === 200) pm.collectionVariables.set('billId', pm.response.json().id);"
+      ] } }]
+    },
+    { "name": "List bills", "request": { "method": "GET", "url": "{{baseUrl}}/api/admin/bills" } },
+    { "name": "Get bill", "request": { "method": "GET", "url": "{{baseUrl}}/api/admin/bills/{{billId}}" } },
+    {
+      "name": "Full payment plan",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "url": "{{baseUrl}}/api/admin/bills/{{billId}}/plan",
+        "body": { "mode": "raw", "raw": "{\"installmentCount\": 1}" }
+      }
+    },
+    {
+      "name": "Three installment plan",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "url": "{{baseUrl}}/api/admin/bills/{{billId}}/plan",
+        "body": { "mode": "raw", "raw": "{\"installmentCount\": 3}" }
+      }
+    },
+    { "name": "Link installment 1", "request": { "method": "POST", "url": "{{baseUrl}}/api/admin/bills/{{billId}}/installments/1/link" } },
+    { "name": "Link installment 2", "request": { "method": "POST", "url": "{{baseUrl}}/api/admin/bills/{{billId}}/installments/2/link" } },
+    { "name": "Link installment 3", "request": { "method": "POST", "url": "{{baseUrl}}/api/admin/bills/{{billId}}/installments/3/link" } },
+    { "name": "Reconcile bill", "request": { "method": "POST", "url": "{{baseUrl}}/api/admin/bills/{{billId}}/reconcile" } }
+  ]
+}
